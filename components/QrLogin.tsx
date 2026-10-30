@@ -2,72 +2,108 @@
 
 import { useEffect, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
+import { useT } from "@/lib/i18n/client";
+
+// Client-side lifetime of one QR code. Keep it <= the server-side expiry.
+const QR_TTL_MS = 120_000;
 
 type Qr = { id: string; secret: string };
+type Err = "" | "create" | "check";
 
 export default function QrLogin() {
+  const t = useT();
   const [qr, setQr] = useState<Qr | null>(null);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<Err>("");
 
   useEffect(() => {
     let stopped = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
+    let gen = 0; // invalidates polling of older QR codes
+    let expiresAt = 0;
+    let pollTimer: ReturnType<typeof setTimeout> | undefined;
+    let expiryTimer: ReturnType<typeof setTimeout> | undefined;
+
+    const clearTimers = () => {
+      if (pollTimer) clearTimeout(pollTimer);
+      if (expiryTimer) clearTimeout(expiryTimer);
+    };
 
     async function start() {
+      clearTimers();
+      const my = ++gen;
       try {
         setError("");
         setQr(null);
         const response = await fetch("/api/qr/create", { method: "POST" });
         const current = await response.json();
         if (!response.ok || typeof current.id !== "string" || typeof current.secret !== "string") {
-          throw new Error(current.error ?? "Could not create a sign-in QR code.");
+          throw new Error("create");
         }
-        if (stopped) return;
+        if (stopped || my !== gen) return;
         setQr(current as Qr);
+
+        // auto-refresh when this QR expires
+        expiresAt = Date.now() + QR_TTL_MS;
+        expiryTimer = setTimeout(() => {
+          if (!stopped && my === gen) void start();
+        }, QR_TTL_MS);
 
         const poll = async () => {
           try {
-            const response = await fetch("/api/qr/status", {
+            const res = await fetch("/api/qr/status", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify(current),
             });
-            const result = await response.json();
-            if (stopped) return;
+            const result = await res.json();
+            if (stopped || my !== gen) return;
             if (result.status === "ok") {
               window.location.assign("/");
               return;
             }
             if (result.status === "pending") {
-              timer = setTimeout(poll, 2000);
+              pollTimer = setTimeout(poll, 2000);
               return;
             }
-            await start();
+            void start(); // expired / invalid on the server
           } catch {
-            if (!stopped) {
-              setError("Could not check this QR code. Retrying…");
-              timer = setTimeout(poll, 3000);
+            if (!stopped && my === gen) {
+              setError("check");
+              pollTimer = setTimeout(poll, 3000);
             }
           }
         };
 
         void poll();
-      } catch (cause) {
-        if (!stopped) {
-          setError(cause instanceof Error ? cause.message : "Could not create a sign-in QR code.");
-          timer = setTimeout(start, 3000);
+      } catch {
+        if (!stopped && my === gen) {
+          setError("create");
+          pollTimer = setTimeout(start, 3000);
         }
       }
     }
 
+    // Tab was asleep/hidden past expiry -> refresh immediately on return
+    const onVisible = () => {
+      if (document.visibilityState === "visible" && expiresAt && Date.now() >= expiresAt) void start();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+
     void start();
     return () => {
       stopped = true;
-      if (timer) clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+      clearTimers();
     };
   }, []);
 
-  if (!qr) return <p role={error ? "alert" : undefined} className="text-sm text-neutral-600">{error || "Loading QR…"}</p>;
+  const errorText = error === "create" ? t.qr.createFailed : error === "check" ? t.qr.retrying : "";
+
+  if (!qr)
+    return (
+      <p role={error ? "alert" : undefined} className="text-sm text-neutral-600">
+        {errorText || t.qr.loading}
+      </p>
+    );
 
   return (
     <div className="space-y-3 text-center">
@@ -81,8 +117,8 @@ export default function QrLogin() {
           marginSize={4}
         />
       </div>
-      <p className="text-sm text-neutral-600">Scan with your phone while signed in to approve this sign-in.</p>
-      {error && <p role="status" className="text-sm text-amber-700">{error}</p>}
+      <p className="text-sm text-neutral-600">{t.qr.scanHint}</p>
+      {errorText && <p role="status" className="text-sm text-amber-700">{errorText}</p>}
     </div>
   );
 }
