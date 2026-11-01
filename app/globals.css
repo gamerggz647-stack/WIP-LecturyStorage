@@ -1,26 +1,162 @@
 @import "tailwindcss";
 
+/* ------------------------------------------------------------------
+   Theme tokens. Defined once with light-dark(); the active scheme comes
+   from `color-scheme`: system by default, forced by [data-theme].
+   ------------------------------------------------------------------ */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  color-scheme: light dark;
+
+  --page: light-dark(#ffffff, #0b1428);
+  --surface: light-dark(#f5f8ff, #111d38);
+  --surface-2: light-dark(#e9f0ff, #17264a);
+  --field: light-dark(#ffffff, #0e1a33);
+  --line: light-dark(#dbe4f4, #243660);
+  --fg: light-dark(#0c1c40, #e8eefc);
+  --muted: light-dark(#5a6b8c, #93a3c4);
+  --primary: light-dark(#1f5fe6, #2f6bf0);
+  --primary-hover: light-dark(#174fc4, #4a80ff);
+  --primary-fg: #ffffff;
+  --accent: light-dark(#5b8eff, #6aa0ff);
+  --danger: light-dark(#c8283d, #ff7a8a);
+  --warning: light-dark(#9a5a00, #f5b94a);
+  --star: light-dark(#e8a100, #f5b94a);
+  --success: light-dark(#10b981, #34d399);
+
+  /* Illustration palette */
+  --il-disc: light-dark(#eaf1ff, #0f1c3d);
+  --il-glow: light-dark(rgb(91 142 255 / 0), rgb(60 120 255 / 0.07));
+  --il-ring: light-dark(#a7c5ff, #2f4f94);
+  --il-cover: light-dark(#0f3d91, #1a46b8);
+  --il-page: light-dark(#ffffff, #dbe7ff);
+  --il-page-2: light-dark(#e3ecff, #a9c3f5);
+  --il-line: light-dark(#bfd2fa, #6f8fd8);
+  --il-folder: light-dark(#2e6bff, #2f6bf0);
+  --il-folder-back: light-dark(#1b52d6, #1b4bc2);
+  --il-doc: light-dark(#ffffff, #dfe9ff);
+  --il-cap: light-dark(#0f3d91, #1b4fc4);
+  --il-cap-top: light-dark(#1d5ae6, #3b78ff);
+  --il-accent: light-dark(#5b8eff, #5dd6f2);
 }
+
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: Arial, Helvetica, sans-serif;
-  --font-mono: "Courier New", monospace;
+  --color-page: var(--page);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-field: var(--field);
+  --color-line: var(--line);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-primary: var(--primary);
+  --color-primary-fg: var(--primary-fg);
+  --color-accent: var(--accent);
+  --color-danger: var(--danger);
+  --color-warning: var(--warning);
+  --color-star: var(--star);
+  --color-success: var(--success);
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+@layer base {
+  *, ::after, ::before, ::backdrop { border-color: var(--line); }
+  html { background: var(--page); }
+  body { background: var(--page); color: var(--fg); }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+}
+
+/* ------------------------------------------------------------------
+   Shared components (in @layer components so utilities can override)
+   ------------------------------------------------------------------ */
+@layer components {
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem;
+    height: 2.5rem; padding: 0 1rem; border: 1px solid transparent; border-radius: 0.625rem;
+    font-size: 0.875rem; font-weight: 500; line-height: 1; white-space: nowrap; cursor: pointer;
+    transition: background-color 0.15s, border-color 0.15s, color 0.15s;
   }
+  .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+  .btn-primary { background: var(--primary); color: var(--primary-fg); }
+  .btn-primary:hover:not(:disabled) { background: var(--primary-hover); }
+  .btn-secondary { background: var(--page); border-color: var(--line); color: var(--fg); }
+  .btn-secondary:hover:not(:disabled) { background: var(--surface); border-color: var(--accent); }
+  .btn-ghost { color: var(--muted); }
+  .btn-ghost:hover:not(:disabled) { background: var(--surface); color: var(--fg); }
+
+  .input {
+    display: block; width: 100%; height: 2.75rem; padding: 0 0.875rem;
+    border: 1px solid var(--line); border-radius: 0.625rem;
+    background: var(--field); color: var(--fg); font-size: 0.9375rem;
+    transition: border-color 0.15s;
+  }
+  .input::placeholder { color: var(--muted); }
+  .input:hover { border-color: var(--accent); }
+  .input:focus-visible { outline-offset: 0; border-color: var(--accent); }
+
+  .icon-btn {
+    display: inline-grid; place-items: center; width: 2rem; height: 2rem; flex: none;
+    border-radius: 0.5rem; color: var(--muted); cursor: pointer;
+    transition: background-color 0.15s, color 0.15s;
+  }
+  .icon-btn:hover { background: var(--surface-2); color: var(--fg); }
+  .icon-btn-danger:hover { color: var(--danger); }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+/* Theme toggle: show the icon of the mode you will switch to */
+.theme-sun { display: none; }
+.theme-moon { display: block; }
+:root[data-theme="dark"] .theme-sun { display: block; }
+:root[data-theme="dark"] .theme-moon { display: none; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .theme-sun { display: block; }
+  :root:not([data-theme]) .theme-moon { display: none; }
+}
+
+/* ------------------------------------------------------------------
+   Login illustration: SVG + CSS transform/opacity only, no JS.
+   ------------------------------------------------------------------ */
+.il-disc { fill: var(--il-disc); }
+.il-glow { fill: var(--il-glow); }
+.il-ring { fill: none; stroke: var(--il-ring); stroke-width: 1.5; }
+.il-ring-dash { stroke-dasharray: 3 7; stroke-linecap: round; }
+.il-cover { fill: var(--il-cover); }
+.il-page { fill: var(--il-page); }
+.il-page-2 { fill: var(--il-page-2); }
+.il-line { fill: none; stroke: var(--il-line); stroke-width: 2.5; stroke-linecap: round; }
+.il-folder { fill: var(--il-folder); }
+.il-folder-back { fill: var(--il-folder-back); }
+.il-doc { fill: var(--il-doc); stroke: var(--il-line); stroke-width: 1; }
+.il-cap { fill: var(--il-cap); }
+.il-cap-top { fill: var(--il-cap-top); }
+.il-accent { fill: var(--il-accent); }
+.il-accent-stroke { fill: none; stroke: var(--il-accent); stroke-width: 2.5; stroke-linecap: round; }
+.il-hi { fill: #ffffff; opacity: 0.22; }
+
+.edu-anim {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: edu-float var(--dur, 6s) ease-in-out var(--delay, 0s) infinite alternate;
+  will-change: transform;
+}
+.edu-a1 { --dur: 6s;   --amp: 4px; --rot: 0.6deg; --delay: -1s; }
+.edu-a2 { --dur: 5s;   --amp: 3px; --rot: 0.9deg; --delay: -3s; }
+.edu-a3 { --dur: 7s;   --amp: 5px; --rot: 1deg;   --delay: -2s; }
+.edu-a4 { --dur: 5.5s; --amp: 4px; --rot: 0.7deg; --delay: -4s; }
+.edu-a5 { --dur: 6.5s; --amp: 5px; --rot: 0.9deg; --delay: -0.5s; }
+.edu-a6 { --dur: 7s;   --amp: 3px; --rot: 0.5deg; --delay: -5s; }
+@keyframes edu-float {
+  from { transform: translateY(calc(var(--amp) * -1)) rotate(calc(var(--rot) * -1)); }
+  to   { transform: translateY(var(--amp)) rotate(var(--rot)); }
+}
+
+.edu-twinkle { animation: edu-twinkle var(--dur, 5s) ease-in-out var(--delay, 0s) infinite alternate; }
+.edu-t1 { --dur: 4s; --delay: -1s; }
+.edu-t2 { --dur: 6s; --delay: -3s; }
+.edu-t3 { --dur: 5s; --delay: -2s; }
+@keyframes edu-twinkle { from { opacity: 0.35; } to { opacity: 1; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .edu-anim, .edu-twinkle { animation: none; will-change: auto; }
 }

@@ -121,3 +121,54 @@ export async function getDownloadUrl(fileId: string): Promise<{ url?: string; er
   if (error || !data) return { error: t.errors.downloadFailed };
   return { url: data.signedUrl };
 }
+
+export async function toggleStar(
+  kind: "folder" | "file",
+  id: string,
+  starred: boolean
+): Promise<Result> {
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from(kind === "folder" ? "folders" : "files")
+    .update({ starred })
+    .eq("id", id);
+  if (error) return { error: error.message };
+  revalidatePath("/", "layout");
+  return {};
+}
+
+export async function restoreItem(kind: "folder" | "file", id: string): Promise<Result> {
+  const { t } = await getT();
+  const supabase = await createClient();
+  const table = kind === "folder" ? "folders" : "files";
+  const patch: { deleted_at: null; parent_id?: null; folder_id?: null } = { deleted_at: null };
+
+  // If the parent folder is still in the trash, restore to the top level instead.
+  const { data: cur } = await supabase
+    .from(table)
+    .select(kind === "folder" ? "parent_id" : "folder_id")
+    .eq("id", id)
+    .maybeSingle();
+  const parentId = cur
+    ? ((cur as { parent_id?: string | null; folder_id?: string | null }).parent_id ??
+      (cur as { folder_id?: string | null }).folder_id ??
+      null)
+    : null;
+  if (parentId) {
+    const { data: parent } = await supabase
+      .from("folders")
+      .select("id")
+      .eq("id", parentId)
+      .is("deleted_at", null)
+      .maybeSingle();
+    if (!parent) {
+      if (kind === "folder") patch.parent_id = null;
+      else patch.folder_id = null;
+    }
+  }
+
+  const { error } = await supabase.from(table).update(patch).eq("id", id);
+  if (error) return fail(error, t);
+  revalidatePath("/", "layout");
+  return {};
+}

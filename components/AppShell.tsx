@@ -1,0 +1,139 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useEffect, useState, type ReactNode } from "react";
+import { useT } from "@/lib/i18n/client";
+import LangSwitcher from "@/components/LangSwitcher";
+import ThemeToggle from "@/components/ThemeToggle";
+import {
+  IconCap,
+  IconClock,
+  IconFolder,
+  IconHome,
+  IconLogout,
+  IconMenu,
+  IconScan,
+  IconStar,
+  IconTrash,
+  IconX,
+} from "@/components/Icons";
+
+type Key = "home" | "files" | "recent" | "starred" | "trash";
+
+function activeKey(path: string): Key {
+  if (path.startsWith("/files") || path.startsWith("/folder")) return "files";
+  if (path.startsWith("/recent")) return "recent";
+  if (path.startsWith("/starred")) return "starred";
+  if (path.startsWith("/trash")) return "trash";
+  return "home";
+}
+
+export default function AppShell({
+  email,
+  logout,
+  children,
+}: {
+  email: string;
+  logout: () => Promise<void>;
+  children: ReactNode;
+}) {
+  const t = useT();
+  const pathname = usePathname();
+  const [open, setOpen] = useState(false);
+  const active = activeKey(pathname);
+
+  // close the mobile drawer after navigating
+  useEffect(() => setOpen(false), [pathname]);
+
+  const items: { key: Key; href: string; label: string; icon: ReactNode }[] = [
+    { key: "home", href: "/", label: t.nav.home, icon: <IconHome className="size-5" /> },
+    { key: "files", href: "/files", label: t.nav.myFiles, icon: <IconFolder className="size-5" /> },
+    { key: "recent", href: "/recent", label: t.nav.recent, icon: <IconClock className="size-5" /> },
+    { key: "starred", href: "/starred", label: t.nav.starred, icon: <IconStar className="size-5" /> },
+    { key: "trash", href: "/trash", label: t.nav.trash, icon: <IconTrash className="size-5" /> },
+  ];
+
+  const initial = (email.trim()[0] ?? "?").toUpperCase();
+
+  return (
+    <div className="flex min-h-screen">
+      {open && (
+        <button
+          type="button"
+          aria-label={t.nav.close}
+          onClick={() => setOpen(false)}
+          className="fixed inset-0 z-30 bg-black/40 lg:hidden"
+        />
+      )}
+
+      <aside
+        className={`fixed inset-y-0 left-0 z-40 flex w-64 flex-col border-r bg-page p-4 transition-transform lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 ${
+          open ? "translate-x-0" : "-translate-x-full"
+        }`}
+      >
+        <div className="flex items-center gap-2.5 px-2 pb-6 pt-1">
+          <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary text-primary-fg">
+            <IconCap className="size-5" />
+          </span>
+          <span className="text-sm font-semibold leading-tight">
+            University
+            <br />
+            Lecture Storage
+          </span>
+          <button type="button" onClick={() => setOpen(false)} aria-label={t.nav.close} className="icon-btn ml-auto lg:hidden">
+            <IconX className="size-4" />
+          </button>
+        </div>
+
+        <nav className="flex-1 space-y-1">
+          {items.map((i) => (
+            <Link
+              key={i.key}
+              href={i.href}
+              aria-current={i.key === active ? "page" : undefined}
+              className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
+                i.key === active ? "bg-surface-2 text-primary" : "text-muted hover:bg-surface hover:text-fg"
+              }`}
+            >
+              {i.icon}
+              {i.label}
+            </Link>
+          ))}
+        </nav>
+
+        <div className="flex items-center gap-3 border-t px-2 pt-4">
+          <span className="grid size-9 shrink-0 place-items-center rounded-full bg-surface-2 text-sm font-semibold text-primary">
+            {initial}
+          </span>
+          <span className="min-w-0 truncate text-sm" title={email}>
+            {email}
+          </span>
+        </div>
+      </aside>
+
+      <div className="min-w-0 flex-1">
+        <header className="sticky top-0 z-20 flex items-center gap-3 border-b bg-page/90 px-4 py-3 backdrop-blur sm:px-8">
+          <button type="button" onClick={() => setOpen(true)} aria-label={t.nav.menu} className="icon-btn lg:hidden">
+            <IconMenu className="size-5" />
+          </button>
+          <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+            <LangSwitcher />
+            <ThemeToggle />
+            <a href="/scan" aria-label={t.dash.scanQr} title={t.dash.scanQr} className="btn btn-ghost h-8 px-2.5">
+              <IconScan className="size-4" />
+              <span className="hidden xl:inline">{t.dash.scanQr}</span>
+            </a>
+            <form action={logout}>
+              <button className="btn btn-secondary h-8 px-3">
+                <IconLogout className="size-4" />
+                <span className="hidden sm:inline">{t.dash.logout}</span>
+              </button>
+            </form>
+          </div>
+        </header>
+        <main className="mx-auto w-full max-w-5xl space-y-8 p-4 sm:p-8">{children}</main>
+      </div>
+    </div>
+  );
+}

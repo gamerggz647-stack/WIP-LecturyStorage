@@ -1,12 +1,11 @@
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import Explorer from "@/components/Explorer";
-import { logout } from "@/app/login/actions";
 import { loadView } from "@/lib/data";
 
-export default function Home() {
+export default function Files() {
   return (
-    <Suspense fallback={<p>Loading…</p>}>
+    <Suspense fallback={<p className="text-sm text-muted">…</p>}>
       <Content />
     </Suspense>
   );
@@ -15,5 +14,5 @@ export default function Home() {
 async function Content() {
   const view = await loadView(null);
   if (!view) notFound();
-  return <Explorer folderId={null} {...view} logout={logout} />;
+  return <Explorer folderId={null} {...view} />;
 }

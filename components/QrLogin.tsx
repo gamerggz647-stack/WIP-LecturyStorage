@@ -100,14 +100,14 @@ export default function QrLogin() {
 
   if (!qr)
     return (
-      <p role={error ? "alert" : undefined} className="text-sm text-neutral-600">
+      <p role={error ? "alert" : undefined} className="text-center text-sm text-muted">
         {errorText || t.qr.loading}
       </p>
     );
 
   return (
     <div className="space-y-3 text-center">
-      <div style={{ background: "#fff", padding: 16, display: "inline-block", borderRadius: 12 }}>
+      <div style={{ background: "#fff", padding: 16, display: "inline-block", borderRadius: 12, border: "1px solid var(--line)" }}>
         <QRCodeSVG
           value={`${window.location.origin}/qr/approve?id=${encodeURIComponent(qr.id)}`}
           size={220}
@@ -117,8 +117,8 @@ export default function QrLogin() {
           marginSize={4}
         />
       </div>
-      <p className="text-sm text-neutral-600">{t.qr.scanHint}</p>
-      {errorText && <p role="status" className="text-sm text-amber-700">{errorText}</p>}
+      <p className="text-sm text-muted">{t.qr.scanHint}</p>
+      {errorText && <p role="status" className="text-sm text-warning">{errorText}</p>}
     </div>
   );
 }

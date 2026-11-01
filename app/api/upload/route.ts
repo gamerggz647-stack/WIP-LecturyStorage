@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { QUOTA_BYTES } from "@/lib/data";
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
 
@@ -54,6 +55,12 @@ export async function POST(request: Request) {
 
   const bytes = Buffer.from(await file.arrayBuffer());
   if (!matches(type.kind, bytes)) return bad("File content does not match its extension.");
+
+  // Per-user storage quota (trashed files still count until purged). Needs sql/002_storage_used.sql.
+  const { data: used } = await supabase.rpc("storage_used");
+  if (typeof used === "number" && used + bytes.length > QUOTA_BYTES) {
+    return bad("Storage quota exceeded.", 413);
+  }
 
   if (folderId) {
     const { data: folder } = await supabase.from("folders").select("id")

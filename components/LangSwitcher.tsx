@@ -19,8 +19,8 @@ export default function LangSwitcher() {
           disabled={pending}
           aria-pressed={l === lang}
           onClick={() => start(() => setLang(l))}
-          className={`rounded-md px-2 py-1 text-xs ${
-            l === lang ? "bg-black text-white" : "border text-neutral-600"
+          className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+            l === lang ? "bg-primary text-primary-fg" : "border text-muted hover:text-fg"
           }`}
         >
           {LANG_LABEL[l]}
