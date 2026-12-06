@@ -5,6 +5,7 @@ import { admin } from "@/lib/supabase/admin";
 const hits = new Map<string, { n: number; t: number }>();
 function limited(ip: string) {
   const now = Date.now();
+  if (hits.size > 500) for (const [k, v] of hits) if (now - v.t > 10 * 60_000) hits.delete(k); // don't grow forever
   const h = hits.get(ip);
   if (!h || now - h.t > 10 * 60_000) {
     hits.set(ip, { n: 1, t: now });

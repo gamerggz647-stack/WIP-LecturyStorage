@@ -27,7 +27,7 @@ export async function login(formData: FormData): Promise<void> {
 
 export async function logout(): Promise<void> {
   const supabase = await createClient();
-  await supabase.auth.signOut();
+  await supabase.auth.signOut({ scope: "local" });
   const jar = await cookies();
   IDLE_COOKIES.forEach((n) => jar.delete(n)); // next login asks again
   revalidatePath("/", "layout");

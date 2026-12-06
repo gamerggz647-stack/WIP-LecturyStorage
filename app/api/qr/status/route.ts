@@ -4,7 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { admin } from "@/lib/supabase/admin";
 
 export async function POST(request: Request) {
-  const { id, secret } = await request.json();
+  const { id, secret } = await request.json().catch(() => ({}) as { id?: unknown; secret?: unknown });
   if (typeof id !== "string" || typeof secret !== "string") {
     return NextResponse.json({ status: "invalid" }, { status: 400 });
   }

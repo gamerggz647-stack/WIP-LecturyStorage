@@ -7,7 +7,9 @@ export async function POST(request: Request) {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: "Sign in required." }, { status: 401 });
 
-  const { id } = await request.json();
+  const body = await request.json().catch(() => null);
+  const id = body?.id;
+  if (typeof id !== "string" || !id) return NextResponse.json({ error: "Bad request." }, { status: 400 });
   const { data } = await admin
     .from("qr_logins")
     .update({ status: "approved", user_id: user.id })

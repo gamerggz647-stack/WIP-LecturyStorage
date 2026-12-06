@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
+import { reachableFolders } from "@/lib/folders";
 
 type FolderRow = { id: string; parent_id: string | null; name: string; starred?: boolean };
 
@@ -29,7 +30,7 @@ async function liveFolders(supabase: DB) {
     .select("id,parent_id,name,starred")
     .is("deleted_at", null)
     .order("name");
-  const all: FolderRow[] = data ?? [];
+  const all: FolderRow[] = reachableFolders(data ?? []);
   return { all, byId: new Map(all.map((f): [string, FolderRow] => [f.id, f])) };
 }
 

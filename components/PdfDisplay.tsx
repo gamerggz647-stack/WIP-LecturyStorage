@@ -27,6 +27,7 @@ export default function PdfDisplay({ info }: { info: DisplayInfo }) {
   const channel = useRef<RealtimeChannel | null>(null);
   const subscribed = useRef(false);
   const strokes = useRef<Stroke[]>([]);
+  const renderTask = useRef<Task | null>(null);
   const pagesRef = useRef(0);
   const latest = useRef({ page: info.page, pages: 0, blank: false, ratio: 16 / 9 });
 
@@ -69,8 +70,6 @@ export default function PdfDisplay({ info }: { info: DisplayInfo }) {
     window.addEventListener("resize", on);
     return () => window.removeEventListener("resize", on);
   }, []);
-
-  // Load the PDF
 
   // Load the PDF
   useEffect(() => {
@@ -225,24 +224,41 @@ export default function PdfDisplay({ info }: { info: DisplayInfo }) {
     let cancelled = false;
     let task: Task | null = null;
     (async () => {
-      const p = await doc.getPage(page);
-      if (cancelled) return;
-      const base = p.getViewport({ scale: 1 });
-      const fit = Math.min(win.w / base.width, win.h / base.height);
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const vp = p.getViewport({ scale: fit * dpr });
-      const c = pageCanvas.current;
-      const k = ink.current;
-      if (!c || !k) return;
-      c.width = k.width = Math.floor(vp.width);
-      c.height = k.height = Math.floor(vp.height);
-      setBox({ w: vp.width / dpr, h: vp.height / dpr, ratio: base.width / base.height });
-      redraw();
-      task = p.render({ canvas: c, canvasContext: c.getContext("2d")!, viewport: vp });
       try {
-        await task.promise;
+        const p = await doc.getPage(page);
+        if (cancelled) return;
+
+        // pdf.js throws "Cannot use the same canvas during multiple render() operations"
+        // if the previous render hasn't finished cancelling (fast page flips, resizes).
+        const prev = renderTask.current;
+        if (prev) {
+          prev.cancel();
+          await prev.promise.catch(() => {});
+          if (cancelled) return;
+        }
+
+        const base = p.getViewport({ scale: 1 });
+        const fit = Math.min(win.w / base.width, win.h / base.height);
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const vp = p.getViewport({ scale: fit * dpr });
+        const c = pageCanvas.current;
+        const k = ink.current;
+        if (!c || !k) return;
+        c.width = k.width = Math.floor(vp.width);
+        c.height = k.height = Math.floor(vp.height);
+        setBox({ w: vp.width / dpr, h: vp.height / dpr, ratio: base.width / base.height });
+        redraw();
+        task = p.render({ canvas: c, canvasContext: c.getContext("2d")!, viewport: vp });
+        renderTask.current = task;
+        try {
+          await task.promise;
+        } catch {
+          /* cancelled */
+        } finally {
+          if (renderTask.current === task) renderTask.current = null;
+        }
       } catch {
-        /* cancelled */
+        /* document destroyed while loading the page */
       }
     })();
     return () => {

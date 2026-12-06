@@ -1,6 +1,7 @@
 "use server";
 
 import { createClient } from "@/lib/supabase/server";
+import { reachableFolders } from "@/lib/folders";
 
 type FolderRow = { id: string; parent_id: string | null; name: string };
 
@@ -39,7 +40,7 @@ export async function searchItems(raw: string): Promise<SearchResult> {
     .select("id,parent_id,name")
     .is("deleted_at", null)
     .order("name");
-  const all: FolderRow[] = folderRows ?? [];
+  const all: FolderRow[] = reachableFolders(folderRows ?? []);
   const byId = new Map<string, FolderRow>(all.map((f): [string, FolderRow] => [f.id, f]));
 
   const pathOf = (id: string | null) => {

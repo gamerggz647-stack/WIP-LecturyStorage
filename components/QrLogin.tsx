@@ -56,6 +56,7 @@ export default function QrLogin() {
             });
             const result = await res.json();
             if (stopped || my !== gen) return;
+            setError(""); // a transient network error has recovered
             if (result.status === "ok") {
               window.location.assign("/");
               return;

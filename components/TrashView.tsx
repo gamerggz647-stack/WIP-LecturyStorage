@@ -9,6 +9,38 @@ import { IconFile, IconFolder, IconRestore } from "@/components/Icons";
 
 const subscribeNoop = () => () => {};
 
+function TrashRow({
+  kind,
+  name,
+  meta,
+  busy,
+  label,
+  onRestore,
+}: {
+  kind: "folder" | "file";
+  name: string;
+  meta: string;
+  busy: boolean;
+  label: string;
+  onRestore: () => void;
+}) {
+  return (
+    <li className="flex items-center gap-3 px-4 py-3">
+      <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-surface-2 text-muted">
+        {kind === "folder" ? <IconFolder className="size-5" /> : <IconFile className="size-5" />}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate font-medium">{name}</span>
+        <span className="block truncate text-xs text-muted">{meta}</span>
+      </span>
+      <button type="button" disabled={busy} onClick={onRestore} className="btn btn-secondary h-9">
+        <IconRestore className="size-4" />
+        {label}
+      </button>
+    </li>
+  );
+}
+
 export default function TrashView({ folders, files }: { folders: TrashFolder[]; files: TrashFile[] }) {
   const t = useT();
   const lang = useLang();
@@ -37,22 +69,6 @@ export default function TrashView({ folders, files }: { folders: TrashFolder[]; 
     if (!r.error) router.refresh();
   }
 
-  const Row = ({ kind, id, name, meta }: { kind: "folder" | "file"; id: string; name: string; meta: string }) => (
-    <li className="flex items-center gap-3 px-4 py-3">
-      <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-surface-2 text-muted">
-        {kind === "folder" ? <IconFolder className="size-5" /> : <IconFile className="size-5" />}
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block truncate font-medium">{name}</span>
-        <span className="block truncate text-xs text-muted">{meta}</span>
-      </span>
-      <button type="button" disabled={busyId === id} onClick={() => restore(kind, id)} className="btn btn-secondary h-9">
-        <IconRestore className="size-4" />
-        {t.dash.restore}
-      </button>
-    </li>
-  );
-
   const empty = folders.length === 0 && files.length === 0;
 
   return (
@@ -71,10 +87,26 @@ export default function TrashView({ folders, files }: { folders: TrashFolder[]; 
       ) : (
         <ul className="divide-y overflow-hidden rounded-xl border">
           {folders.map((f) => (
-            <Row key={f.id} kind="folder" id={f.id} name={f.name} meta={when(f.deleted_at)} />
+            <TrashRow
+              key={f.id}
+              kind="folder"
+              name={f.name}
+              meta={when(f.deleted_at)}
+              busy={busyId === f.id}
+              label={t.dash.restore}
+              onRestore={() => restore("folder", f.id)}
+            />
           ))}
           {files.map((f) => (
-            <Row key={f.id} kind="file" id={f.id} name={f.name} meta={when(f.deleted_at)} />
+            <TrashRow
+              key={f.id}
+              kind="file"
+              name={f.name}
+              meta={when(f.deleted_at)}
+              busy={busyId === f.id}
+              label={t.dash.restore}
+              onRestore={() => restore("file", f.id)}
+            />
           ))}
         </ul>
       )}

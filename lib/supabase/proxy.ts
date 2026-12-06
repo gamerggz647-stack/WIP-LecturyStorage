@@ -53,6 +53,12 @@ export async function updateSession(request: NextRequest) {
   // Signed out
   if (!user) {
     if (!isPublic) {
+      if (isApi) {
+        // fetch() callers need a real 401, not the /login page
+        const denied = NextResponse.json({ error: "unauthorized" }, { status: 401 });
+        clearIdle(denied);
+        return denied;
+      }
       const url = request.nextUrl.clone();
       url.pathname = "/login";
       const redirect = NextResponse.redirect(url);
@@ -72,14 +78,21 @@ export async function updateSession(request: NextRequest) {
     const now = Date.now();
 
     if (last && now - last > minutes * 60_000) {
-      await supabase.auth.signOut(); // setAll() clears the auth cookies on `response`
+      await supabase.auth.signOut({ scope: "local" }); // this device only; setAll() clears the auth cookies on `response`
+      if (isPublic && !isLogin) {
+        // /display and the public API need no session: carry on signed out instead of bouncing to /login
+        clearIdle(response);
+        return response;
+      }
       const url = request.nextUrl.clone();
       url.pathname = "/login";
       url.search = "?reason=timeout";
-      const redirect = NextResponse.redirect(url);
-      response.cookies.getAll().forEach((c) => redirect.cookies.set(c));
-      clearIdle(redirect);
-      return redirect;
+      const out = isApi
+        ? NextResponse.json({ error: "session expired" }, { status: 401 })
+        : NextResponse.redirect(url);
+      response.cookies.getAll().forEach((c) => out.cookies.set(c));
+      clearIdle(out);
+      return out;
     }
     if (!last || now - last > 30_000) {
       response.cookies.set(LAST_COOKIE, String(now), cookieOpts());
