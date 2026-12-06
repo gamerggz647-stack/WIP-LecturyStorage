@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import { NextResponse } from "next/server";
-import { admin } from "@/lib/supabase/admit";
+import { admin } from "@/lib/supabase/admin";
 
 export async function POST() {
   const secret = randomBytes(32).toString("hex");

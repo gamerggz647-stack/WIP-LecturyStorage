@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { admin } from "@/lib/supabase/admit";
+import { admin } from "@/lib/supabase/admin";
 
 export async function POST(request: Request) {
   const { id, secret } = await request.json();
