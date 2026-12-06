@@ -71,17 +71,30 @@ export default function PdfDisplay({ info }: { info: DisplayInfo }) {
   }, []);
 
   // Load the PDF
+
+  // Load the PDF
   useEffect(() => {
     let cancelled = false;
+    let loadingTask: ReturnType<PdfModule["getDocument"]> | null = null;
+
     (async () => {
       try {
         const lib = await import("pdfjs-dist/legacy/build/pdf.mjs");
+
         lib.GlobalWorkerOptions.workerSrc = new URL(
           "pdfjs-dist/legacy/build/pdf.worker.min.mjs",
           import.meta.url,
         ).toString();
-        const doc = await lib.getDocument({ url: info.url }).promise;
-        if (cancelled) return void doc.destroy();
+
+        loadingTask = lib.getDocument({ url: info.url });
+
+        const doc = await loadingTask.promise;
+
+        if (cancelled) {
+          void loadingTask.destroy();
+          return;
+        }
+
         pdf.current = doc;
         pagesRef.current = doc.numPages;
         setPages(doc.numPages);
@@ -90,12 +103,14 @@ export default function PdfDisplay({ info }: { info: DisplayInfo }) {
         if (!cancelled) setError(t.control.failed);
       }
     })();
+
     return () => {
       cancelled = true;
-      void pdf.current?.destroy();
+      void loadingTask?.destroy();
       pdf.current = null;
     };
   }, [info.url, t]);
+
 
   // Realtime: commands from the controller
   useEffect(() => {
