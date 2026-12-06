@@ -41,7 +41,12 @@ export async function updateSession(request: NextRequest) {
 
   const path = request.nextUrl.pathname;
   const isLogin = path.startsWith("/login");
-  const isPublic = isLogin || path === "/api/qr/create" || path === "/api/qr/status";
+  const isPublic =
+    isLogin ||
+    path === "/api/qr/create" ||
+    path === "/api/qr/status" ||
+    path === "/display" ||
+    path === "/api/control/join";
   const isApi = path.startsWith("/api/");
   const isChoice = path === "/session-choice";
 

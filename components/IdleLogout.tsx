@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { usePathname } from "next/navigation";
 import { endSession } from "@/app/session/actions";
 import { useT } from "@/lib/i18n/client";
 
@@ -24,6 +25,13 @@ function writeShared(n: number) {
 
 export default function IdleLogout({ minutes }: { minutes: number }) {
   const t = useT();
+  // Presenting (/display) or remote-controlling (/control/...) counts as activity.
+  const pathname = usePathname();
+  const exempt = /^\/(display|control)(\/|$)/.test(pathname);
+  const exemptRef = useRef(exempt);
+  useEffect(() => {
+    exemptRef.current = exempt;
+  }, [exempt]);
   const limit = minutes * 60_000;
   const last = useRef(0);
   const lastPing = useRef(0);
@@ -52,6 +60,14 @@ export default function IdleLogout({ minutes }: { minutes: number }) {
 
     const id = setInterval(() => {
       if (ended.current) return;
+      if (exemptRef.current) {
+        if (Date.now() - last.current > 15_000) touch();
+        if (warning.current) {
+          warning.current = false;
+          setLeft(null);
+        }
+        return;
+      }
       const lastActive = Math.max(last.current, readShared());
       const remaining = limit - (Date.now() - lastActive);
       if (remaining <= 0) {

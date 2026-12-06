@@ -16,6 +16,7 @@ import {
 import { createFolder, deleteItem, getDownloadUrl, renameItem, toggleStar } from "@/app/login/actions";
 import { searchItems, type SearchResult } from "@/app/actions/search";
 import type { FileItem, FolderItem, Stats } from "@/lib/data";
+import ControlModal from "@/components/ControlModal";
 import { useLang, useT } from "@/lib/i18n/client";
 import {
   IconChevronRight,
@@ -80,6 +81,8 @@ function FileTile({ name }: { name: string }) {
 }
 
 function RowActions({
+  onControl,
+  controlLabel,
   onRename,
   onDelete,
   onStar,
@@ -95,6 +98,8 @@ function RowActions({
   renameLabel: string;
   deleteLabel: string;
   starLabel: string;
+  onControl?: () => void;
+  controlLabel?: string;
 }) {
   return (
     <div className="flex shrink-0 items-center gap-0.5">
@@ -111,6 +116,15 @@ function RowActions({
         <IconStar className="size-4" fill={starred ? "currentColor" : "none"} />
       </button>
       <div className="flex gap-0.5 sm:opacity-0 sm:transition-opacity sm:group-focus-within:opacity-100 sm:group-hover:opacity-100">
+        {onControl && (
+          <button type="button" onClick={onControl} aria-label={controlLabel} title={controlLabel} className="icon-btn">
+            <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <rect x="3" y="4" width="18" height="12" rx="2" />
+              <path d="M10 8.5v3l2.5-1.5z" />
+              <path d="M12 16v4M8 20h8" />
+            </svg>
+          </button>
+        )}
         <button type="button" onClick={onRename} aria-label={renameLabel} title={renameLabel} className="icon-btn">
           <IconPencil className="size-4" />
         </button>
@@ -237,6 +251,7 @@ export default function Explorer({ variant = "files", folderId, folder = null, f
   const [query, setQuery] = useState("");
   const [found, setFound] = useState<{ q: string; data: SearchResult } | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  const [control, setControl] = useState<{ id: string; name: string } | null>(null);
 
   // Dates depend on the viewer's time zone: render them only after hydration.
   const hydrated = useSyncExternalStore(subscribeNoop, () => true, () => false);
@@ -382,6 +397,10 @@ export default function Explorer({ variant = "files", folderId, folder = null, f
         renameLabel={t.dash.rename}
         deleteLabel={t.dash.delete}
         starLabel={item.starred ? t.dash.unstar : t.dash.star}
+        controlLabel={t.control.open}
+        onControl={
+          kind === "file" && /\.pdf$/i.test(item.name) ? () => setControl({ id: item.id, name: item.name }) : undefined
+        }
       />
     );
   }
@@ -601,6 +620,7 @@ export default function Explorer({ variant = "files", folderId, folder = null, f
           )}
         </>
       )}
+      {control && <ControlModal file={control} onClose={() => setControl(null)} />}
     </div>
   );
 }
