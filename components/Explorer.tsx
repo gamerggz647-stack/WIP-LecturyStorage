@@ -15,8 +15,9 @@ import {
 } from "react";
 import { createFolder, deleteItem, getDownloadUrl, renameItem, toggleStar } from "@/app/login/actions";
 import { searchItems, type SearchResult } from "@/app/actions/search";
-import { MAX_UPLOAD_BYTES } from "@/lib/data";
+import { MAX_UPLOAD_BYTES, QUOTA_BYTES, UPLOAD_TYPES, sniffMatches } from "@/lib/limits";
 import type { FileItem, FolderItem, Stats } from "@/lib/data";
+import { browserClient } from "@/lib/supabase/client";
 import ControlModal from "@/components/ControlModal";
 import { useLang, useT } from "@/lib/i18n/client";
 import {
@@ -345,38 +346,71 @@ export default function Explorer({ variant = "files", folderId, folder = null, f
     const input = event.currentTarget;
     const file = input.files?.[0];
     if (!file) return;
+    input.value = ""; // the same file can be picked again right after a failure
     setError("");
-    // Reject oversized files before the request, so the reason is visible —
-    // a generic "Upload failed." is what made pptx uploads look mysterious.
-    if (file.size > MAX_UPLOAD_BYTES) {
-      setError(t.dash.tooLarge.replace("{n}", formatSize(MAX_UPLOAD_BYTES)));
-      input.value = "";
-      return;
-    }
-    const body = new FormData();
-    body.append("file", file);
+    // Validate before any network work, so every rejection has a clear reason
+    // (a generic "Upload failed." is what made pptx uploads look mysterious).
+    if (file.size === 0) return setError("Files must be between 1 byte and 50 MB.");
+    if (file.size > MAX_UPLOAD_BYTES)
+      return setError(t.dash.tooLarge.replace("{n}", formatSize(MAX_UPLOAD_BYTES)));
+    const name = file.name.trim().replace(/[\/\\]/g, "_");
+    if (!name || name.length > 200) return setError("Invalid file name.");
+    const ext = name.includes(".") ? name.split(".").pop()!.toLowerCase() : "";
+    const type = UPLOAD_TYPES[ext];
+    if (!type) return setError("Allowed types: PDF, DOCX, PPTX, DOC, PPT, TXT.");
+    const head = new Uint8Array(await file.slice(0, 8192).arrayBuffer());
+    if (!sniffMatches(type.kind, head)) return setError("File content does not match its extension.");
+
     setBusy(true);
     try {
-      const response = await fetch(
-        `/api/upload${folderId ? `?folderId=${encodeURIComponent(folderId)}` : ""}`,
-        { method: "POST", body }
-      );
-      // Error bodies are not always JSON (e.g. a platform 413 page):
-      // read the text, then parse; fall back to the HTTP status.
-      const text = await response.text();
-      let result: { error?: string } = {};
-      try {
-        result = JSON.parse(text) as { error?: string };
-      } catch {
-        /* not JSON */
+      // Upload browser → Supabase Storage directly. The cookie session carries
+      // the same RLS rights the old API route used (it also ran as this user),
+      // and the platform request-body cap (4.5 MB on Vercel) no longer applies.
+      const supabase = browserClient();
+      if (folderId) {
+        const { data: folder } = await supabase
+          .from("folders")
+          .select("id")
+          .eq("id", folderId)
+          .is("deleted_at", null)
+          .maybeSingle();
+        if (!folder) return setError("Folder not found.");
       }
-      if (!response.ok) setError(result.error ?? `${t.dash.uploadFailed} (HTTP ${response.status})`);
-      else router.refresh();
+      const { data: used } = await supabase.rpc("storage_used");
+      if (typeof used === "number" && used + file.size > QUOTA_BYTES)
+        return setError("Storage quota exceeded.");
+
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      if (!user) return setError(t.dash.uploadFailed);
+
+      const id = crypto.randomUUID();
+      const path = `${user.id}/${id}`;
+      const { error: upErr } = await supabase.storage
+        .from("lectures")
+        .upload(path, file, { contentType: type.mime, upsert: false });
+      if (upErr) return setError(upErr.message);
+
+      const { error: dbErr } = await supabase.from("files").insert({
+        id,
+        folder_id: folderId,
+        name,
+        storage_path: path,
+        size_bytes: file.size,
+        mime_type: type.mime,
+      });
+      if (dbErr) {
+        // Never leave an orphaned storage object behind a failed row.
+        await supabase.storage.from("lectures").remove([path]);
+        return setError(dbErr.code === "23505" ? "A file with this name already exists here." : dbErr.message);
+      }
+      router.refresh();
     } catch {
       setError(t.dash.uploadFailed);
+    } finally {
+      setBusy(false);
     }
-    input.value = "";
-    setBusy(false);
   }
 
   async function rename(kind: "folder" | "file", item: FolderItem | FileItem) {
