@@ -15,6 +15,7 @@ import {
 } from "react";
 import { createFolder, deleteItem, getDownloadUrl, renameItem, toggleStar } from "@/app/login/actions";
 import { searchItems, type SearchResult } from "@/app/actions/search";
+import { MAX_UPLOAD_BYTES } from "@/lib/data";
 import type { FileItem, FolderItem, Stats } from "@/lib/data";
 import ControlModal from "@/components/ControlModal";
 import { useLang, useT } from "@/lib/i18n/client";
@@ -344,17 +345,32 @@ export default function Explorer({ variant = "files", folderId, folder = null, f
     const input = event.currentTarget;
     const file = input.files?.[0];
     if (!file) return;
+    setError("");
+    // Reject oversized files before the request, so the reason is visible —
+    // a generic "Upload failed." is what made pptx uploads look mysterious.
+    if (file.size > MAX_UPLOAD_BYTES) {
+      setError(t.dash.tooLarge.replace("{n}", formatSize(MAX_UPLOAD_BYTES)));
+      input.value = "";
+      return;
+    }
     const body = new FormData();
     body.append("file", file);
     setBusy(true);
-    setError("");
     try {
       const response = await fetch(
         `/api/upload${folderId ? `?folderId=${encodeURIComponent(folderId)}` : ""}`,
         { method: "POST", body }
       );
-      const result = await response.json().catch(() => ({}));
-      if (!response.ok) setError(result.error ?? t.dash.uploadFailed);
+      // Error bodies are not always JSON (e.g. a platform 413 page):
+      // read the text, then parse; fall back to the HTTP status.
+      const text = await response.text();
+      let result: { error?: string } = {};
+      try {
+        result = JSON.parse(text) as { error?: string };
+      } catch {
+        /* not JSON */
+      }
+      if (!response.ok) setError(result.error ?? `${t.dash.uploadFailed} (HTTP ${response.status})`);
       else router.refresh();
     } catch {
       setError(t.dash.uploadFailed);

@@ -20,6 +20,13 @@ export type Stats = { lectures: number; folders: number; bytes: number; starred:
 
 /** Per-user storage quota shown on the home screen (display only; enforce it in the upload route). */
 export const QUOTA_BYTES = 5 * 1024 ** 3;
+
+/**
+ * Upload size cap, shared by the API route (server check) and Explorer
+ * (client pre-check). 50 MB is the ceiling for Supabase standard uploads —
+ * larger objects would need the resumable (tus) API.
+ */
+export const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
 const TRASH_DAYS = 30;
 
 type DB = Awaited<ReturnType<typeof createClient>>;

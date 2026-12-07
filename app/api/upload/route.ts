@@ -1,9 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { QUOTA_BYTES } from "@/lib/data";
-
-const MAX_FILE_SIZE = 10 * 1024 * 1024;
+import { MAX_UPLOAD_BYTES, QUOTA_BYTES } from "@/lib/data";
 
 type Kind = "pdf" | "zip" | "ole" | "text";
 const TYPES: Record<string, { mime: string; kind: Kind }> = {
@@ -43,8 +41,8 @@ export async function POST(request: Request) {
   const folderId = typeof rawFolderId === "string" && rawFolderId ? rawFolderId : null;
 
   if (!(file instanceof File)) return bad("Choose a file to upload.");
-  if (file.size === 0 || file.size > MAX_FILE_SIZE) {
-    return bad("Files must be between 1 byte and 10 MB.");
+  if (file.size === 0 || file.size > MAX_UPLOAD_BYTES) {
+    return bad("Files must be between 1 byte and 50 MB.");
   }
 
   const name = file.name.trim().replace(/[\/\\]/g, "_");
