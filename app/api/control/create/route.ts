@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { randomInt } from "crypto";
+import { randomBytes, randomInt } from "crypto";
 import { createClient } from "@/lib/supabase/server";
 
 const PRESENTABLE = new Set([
@@ -48,9 +48,21 @@ export async function POST(req: Request) {
   // The 6-digit code stays (schema compatibility); the device flow never shows it.
   for (let i = 0; i < 5; i++) {
     const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
+    // Every session field is written explicitly — never rely on DB defaults.
+    // A table whose status/expires_at defaults are missing or wrong makes the
+    // row invisible to /control/[id] and /api/control/assigned right after the
+    // insert (the phone then lands on a 404 instead of the remote).
     const { data, error } = await supabase
       .from("control_sessions")
-      .insert({ file_id: fileId, device_id: deviceId, code })
+      .insert({
+        file_id: fileId,
+        device_id: deviceId,
+        code,
+        channel_key: randomBytes(16).toString("hex"),
+        current_page: 1,
+        status: "active",
+        expires_at: new Date(Date.now() + 4 * 60 * 60 * 1000).toISOString(), // matches the 4 h signed file URL
+      })
       .select("id")
       .single();
     if (!error) return NextResponse.json(data);
