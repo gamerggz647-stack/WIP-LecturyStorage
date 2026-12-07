@@ -59,7 +59,14 @@ export default function PdfDisplay({ info }: { info: DisplayInfo }) {
   const sendState = useCallback(() => {
     const s = latest.current;
     if (!subscribed.current || !s.pages) return;
-    const payload: Msg = { type: "state", page: s.page, pages: s.pages, ratio: s.ratio, blank: s.blank };
+    const payload: Msg = {
+      type: "state",
+      page: s.page,
+      pages: s.pages,
+      ratio: s.ratio,
+      blank: s.blank,
+      caps: { pointer: true, draw: true, blank: true },
+    };
     void channel.current?.send({ type: "broadcast", event: EVENT, payload });
   }, []);
 

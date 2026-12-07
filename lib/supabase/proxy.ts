@@ -8,6 +8,7 @@ import {
   TIMEOUT_COOKIE,
   cookieOpts,
 } from "@/lib/session-policy";
+import { ROLE_COOKIE, isRole } from "@/lib/role";
 
 function clearIdle(res: NextResponse) {
   IDLE_COOKIES.forEach((n) => res.cookies.delete(n));
@@ -45,10 +46,11 @@ export async function updateSession(request: NextRequest) {
     isLogin ||
     path === "/api/qr/create" ||
     path === "/api/qr/status" ||
-    path === "/display" ||
-    path === "/api/control/join";
+    path === "/api/control/join"; // legacy code join; /display now requires an authenticated Big Screen
   const isApi = path.startsWith("/api/");
   const isChoice = path === "/session-choice";
+  const isRoleChoice = path === "/choose-role";
+  const isDisplay = path === "/display";
 
   // Signed out
   if (!user) {
@@ -110,6 +112,24 @@ export async function updateSession(request: NextRequest) {
     const url = request.nextUrl.clone();
     url.pathname = "/session-choice";
     return NextResponse.redirect(url);
+  }
+
+  // Device role: ask once per device (after authentication), and keep
+  // Big Screens on /display instead of the file browser.
+  const role = request.cookies.get(ROLE_COOKIE)?.value;
+  if (!isApi && !isLogin && !isChoice && !isRoleChoice && !isDisplay) {
+    if (!isRole(role)) {
+      const url = request.nextUrl.clone();
+      url.pathname = "/choose-role";
+      url.search = "";
+      return NextResponse.redirect(url);
+    }
+    if (role === "screen") {
+      const url = request.nextUrl.clone();
+      url.pathname = "/display";
+      url.search = "";
+      return NextResponse.redirect(url);
+    }
   }
 
   return response;

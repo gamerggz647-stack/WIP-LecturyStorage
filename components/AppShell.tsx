@@ -13,6 +13,7 @@ import {
   IconHome,
   IconLogout,
   IconMenu,
+  IconMonitor,
   IconScan,
   IconStar,
   IconTrash,
@@ -123,6 +124,11 @@ export default function AppShell({
             <a href="/scan" aria-label={t.dash.scanQr} title={t.dash.scanQr} className="btn btn-ghost h-8 px-2.5">
               <IconScan className="size-4" />
               <span className="hidden xl:inline">{t.dash.scanQr}</span>
+            </a>
+            {/* Device role: switch this browser to Big Screen mode (/display). */}
+            <a href="/display" aria-label={t.dash.toDisplay} title={t.dash.toDisplay} className="btn btn-ghost h-8 px-2.5">
+              <IconMonitor className="size-4" />
+              <span className="hidden xl:inline">{t.dash.toDisplay}</span>
             </a>
             <form action={logout}>
               <button className="btn btn-secondary h-8 px-3">

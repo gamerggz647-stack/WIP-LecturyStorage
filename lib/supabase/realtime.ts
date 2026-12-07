@@ -14,10 +14,13 @@ export function realtime() {
 
 export const EVENT = "m";
 
+/** What the active renderer supports; the phone remote shows only these controls. */
+export type Caps = { pointer: boolean; draw: boolean; blank: boolean };
+
 /** Messages on channel `s:<channel_key>`. Coordinates are fractions (0..1) of the slide. */
 export type Msg =
   | { type: "hello" }
-  | { type: "state"; page: number; pages: number; ratio: number; blank: boolean }
+  | { type: "state"; page: number; pages: number; ratio: number; blank: boolean; caps?: Caps }
   | { type: "nav"; d: 1 | -1 }
   | { type: "blank"; on: boolean }
   | { type: "laser"; x: number | null; y?: number }

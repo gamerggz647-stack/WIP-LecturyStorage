@@ -46,6 +46,9 @@ type Props = {
 
 const subscribeNoop = () => () => {};
 
+/** Presentable on a Big Screen today: PDF and PPTX. */
+const PRESENTABLE_RE = /\.(pdf|pptx)$/i;
+
 function formatSize(bytes: number) {
   if (!Number.isFinite(bytes) || bytes < 0) return "";
   if (bytes < 1024) return `${bytes} B`;
@@ -399,7 +402,9 @@ export default function Explorer({ variant = "files", folderId, folder = null, f
         starLabel={item.starred ? t.dash.unstar : t.dash.star}
         controlLabel={t.control.open}
         onControl={
-          kind === "file" && /\.pdf$/i.test(item.name) ? () => setControl({ id: item.id, name: item.name }) : undefined
+          kind === "file" && PRESENTABLE_RE.test(item.name)
+            ? () => setControl({ id: item.id, name: item.name })
+            : undefined
         }
       />
     );

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent } from "react";
 import { useRouter } from "next/navigation";
 import type { RealtimeChannel } from "@supabase/supabase-js";
-import { realtime, EVENT, type Msg } from "@/lib/supabase/realtime";
+import { realtime, EVENT, type Caps, type Msg } from "@/lib/supabase/realtime";
 import { useT } from "@/lib/i18n/client";
 
 type Tool = "laser" | "hl" | "pen";
@@ -12,13 +12,11 @@ const clamp01 = (n: number) => Math.min(1, Math.max(0, n));
 export default function ControlPanel({
   sessionId,
   channelKey,
-  code,
   name,
   initialPage,
 }: {
   sessionId: string;
   channelKey: string;
-  code: string;
   name: string;
   initialPage: number;
 }) {
@@ -31,6 +29,8 @@ export default function ControlPanel({
   const [connected, setConnected] = useState(false);
   const [tool, setTool] = useState<Tool>("laser");
   const [ending, setEnding] = useState(false);
+  // Renderer capabilities: PDF supports everything; slides navigate only.
+  const [caps, setCaps] = useState<Caps>({ pointer: true, draw: true, blank: true });
 
   const channel = useRef<RealtimeChannel | null>(null);
   const subscribed = useRef(false);
@@ -68,6 +68,7 @@ export default function ControlPanel({
       setPages(m.pages);
       setRatio(m.ratio);
       setBlank(m.blank);
+      if (m.caps) setCaps(m.caps);
       setConnected(true);
     }).subscribe((status) => {
       if (status === "SUBSCRIBED") {
@@ -171,33 +172,37 @@ export default function ControlPanel({
         {page} <span className="text-muted">/ {pages || "–"}</span>
       </p>
 
-      <div
-        ref={pad}
-        onPointerDown={down}
-        onPointerMove={move}
-        onPointerUp={up}
-        onPointerCancel={up}
-        className="mx-auto grid w-full touch-none select-none place-items-center rounded-xl border bg-surface-2 text-sm text-muted"
-        style={{ aspectRatio: ratio, width: `min(100%, ${45 * ratio}dvh)` }}
-      >
-        {t.control.padHint}
-      </div>
+      {(caps.pointer || caps.draw) && (
+        <div
+          ref={pad}
+          onPointerDown={down}
+          onPointerMove={move}
+          onPointerUp={up}
+          onPointerCancel={up}
+          className="mx-auto grid w-full touch-none select-none place-items-center rounded-xl border bg-surface-2 text-sm text-muted"
+          style={{ aspectRatio: ratio, width: `min(100%, ${45 * ratio}dvh)` }}
+        >
+          {t.control.padHint}
+        </div>
+      )}
 
-      <div className="grid grid-cols-4 gap-2">
-        {tools.map((x) => (
-          <button
-            key={x.id}
-            type="button"
-            onClick={() => setTool(x.id)}
-            className={`btn px-2 ${tool === x.id ? "btn-primary" : "btn-secondary"}`}
-          >
-            {x.label}
+      {(caps.pointer || caps.draw) && (
+        <div className="grid grid-cols-4 gap-2">
+          {tools.map((x) => (
+            <button
+              key={x.id}
+              type="button"
+              onClick={() => setTool(x.id)}
+              className={`btn px-2 ${tool === x.id ? "btn-primary" : "btn-secondary"}`}
+            >
+              {x.label}
+            </button>
+          ))}
+          <button type="button" onClick={() => send({ type: "clear" })} className="btn btn-secondary px-2">
+            {t.control.clear}
           </button>
-        ))}
-        <button type="button" onClick={() => send({ type: "clear" })} className="btn btn-secondary px-2">
-          {t.control.clear}
-        </button>
-      </div>
+        </div>
+      )}
 
       <div className="grid grid-cols-2 gap-3">
         <button type="button" onClick={() => send({ type: "nav", d: -1 })} className="btn btn-secondary h-20 text-lg">
@@ -208,18 +213,17 @@ export default function ControlPanel({
         </button>
       </div>
 
-      <button
-        type="button"
-        onClick={() => send({ type: "blank", on: !blank })}
-        className={`btn ${blank ? "btn-primary" : "btn-secondary"}`}
-      >
-        {t.control.black}
-      </button>
+      {caps.blank && (
+        <button
+          type="button"
+          onClick={() => send({ type: "blank", on: !blank })}
+          className={`btn ${blank ? "btn-primary" : "btn-secondary"}`}
+        >
+          {t.control.black}
+        </button>
+      )}
 
-      <footer className="mt-auto flex items-center justify-between gap-3 pt-2 text-sm text-muted">
-        <span>
-          {t.control.code}: <span className="font-medium tracking-widest text-fg">{code}</span>
-        </span>
+      <footer className="mt-auto flex items-center justify-end gap-3 pt-2 text-sm text-muted">
         <button type="button" onClick={end} disabled={ending} className="btn btn-ghost text-danger">
           {t.control.end}
         </button>

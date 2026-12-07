@@ -1,0 +1,211 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { switchRole } from "@/app/actions/role";
+import { getClientId, defaultDeviceName } from "@/lib/device";
+import { useT } from "@/lib/i18n/client";
+import LangSwitcher from "@/components/LangSwitcher";
+import ThemeToggle from "@/components/ThemeToggle";
+import PdfDisplay from "@/components/PdfDisplay";
+import PptxDisplay from "@/components/PptxDisplay";
+import { IconMonitor, IconPencil } from "@/components/Icons";
+
+export const PPTX_MIME =
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation";
+const PDF_MIME = "application/pdf";
+
+type Session = { id: string; channelKey: string; page: number; url: string; name: string; mime: string };
+type Device = { id: string; name: string };
+
+/**
+ * The PC side of the presentation system: after QR login and the Big Screen
+ * choice, this page registers the browser as a Big Screen device and then
+ * waits for a presentation that the phone assigns to it.
+ */
+export default function BigScreen({ role }: { role: "control" | "screen" | null }) {
+  const t = useT();
+  const router = useRouter();
+  const [screen, setScreen] = useState(role === "screen"); // acting as a Big Screen
+  const [device, setDevice] = useState<Device | null>(null);
+  const [session, setSession] = useState<Session | null>(null);
+  const [ended, setEnded] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const sessionRef = useRef<Session | null>(null);
+  const registered = useRef(false);
+
+  async function becomeScreen() {
+    setBusy(true);
+    setError("");
+    try {
+      await switchRole("screen");
+      setScreen(true);
+    } catch {
+      setError(t.control.failed);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function exit() {
+    try {
+      await switchRole("control");
+    } catch {}
+    router.push("/");
+  }
+
+  async function rename() {
+    const name = window.prompt(t.screen.namePrompt, device?.name ?? "");
+    if (!name || name === device?.name) return;
+    try {
+      const res = await fetch("/api/devices", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ clientId: getClientId(), name }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (res.ok && d.device) setDevice(d.device);
+      else setError(t.control.failed);
+    } catch {
+      setError(t.control.failed);
+    }
+  }
+
+  // Register this browser as a Big Screen device, then poll for the
+  // presentation assigned to it. The poll doubles as the presence heartbeat.
+  useEffect(() => {
+    if (!screen) return;
+    let stopped = false;
+    let inFlight = false;
+    const clientId = getClientId();
+
+    const tick = async (register = false) => {
+      if (stopped || inFlight) return;
+      inFlight = true;
+      try {
+        if (register || !registered.current) {
+          const res = await fetch("/api/devices", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ clientId, name: defaultDeviceName(), role: "screen" }),
+          });
+          const d = await res.json().catch(() => ({}));
+          if (res.ok && d.device) {
+            registered.current = true;
+            setDevice(d.device);
+            setError("");
+          } else if (!registered.current) {
+            // e.g. the devices table migration has not been applied yet
+            setError(t.control.failed);
+          }
+        }
+        const res = await fetch("/api/control/assigned", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ clientId }),
+        });
+        if (res.ok) {
+          const d = await res.json().catch(() => ({}));
+          const s = (d.session ?? null) as Session | null;
+          const prev = sessionRef.current;
+          if (!s) {
+            // The phone ended the presentation (or it expired).
+            if (prev) {
+              sessionRef.current = null;
+              setSession(null);
+              setEnded(true);
+              setTimeout(() => setEnded(false), 4000);
+            }
+          } else if (!prev || prev.id !== s.id) {
+            // New assignment, or the phone presented a different file.
+            sessionRef.current = s;
+            setSession(s);
+          }
+        }
+      } catch {
+        /* transient network error — the next tick retries */
+      } finally {
+        inFlight = false;
+      }
+    };
+
+    const onVisible = () => {
+      if (!document.hidden) void tick(); // catch up right away after sleep
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    void tick(true);
+    const interval = setInterval(() => void tick(), 3_000);
+    return () => {
+      stopped = true;
+      clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [screen]);
+
+  // Presenting: hand over to the format renderer.
+  if (session) {
+    const info = { channelKey: session.channelKey, page: session.page, url: session.url, name: session.name };
+    if (session.mime === PDF_MIME) return <PdfDisplay key={session.id} info={info} />;
+    if (session.mime === PPTX_MIME) return <PptxDisplay key={session.id} info={info} />;
+    return (
+      <main className="grid min-h-dvh place-items-center bg-black p-6 text-center text-white">
+        <p className="max-w-md text-sm text-white/80">{t.screen.unsupported}</p>
+      </main>
+    );
+  }
+
+  return (
+    <main className="grid min-h-dvh place-items-center p-6">
+      <div className="fixed right-4 top-4 flex items-center gap-2">
+        <LangSwitcher />
+        <ThemeToggle />
+      </div>
+      <div className="w-full max-w-md space-y-5 text-center">
+        {!screen ? (
+          <>
+            <IconMonitor className="mx-auto size-10 text-primary" />
+            <h1 className="text-2xl font-semibold">{t.screen.setup}</h1>
+            <p className="text-sm text-muted">{t.screen.setupHint}</p>
+            {error && (
+              <p role="alert" className="text-sm text-danger">
+                {error}
+              </p>
+            )}
+            <button type="button" onClick={becomeScreen} disabled={busy} className="btn btn-primary h-11 w-full">
+              {busy ? t.common.loading : t.screen.setupGo}
+            </button>
+          </>
+        ) : (
+          <>
+            <h1 className="flex items-center justify-center gap-1.5 text-2xl font-semibold">
+              {device?.name ?? t.screen.title}
+              {device && (
+                <button
+                  type="button"
+                  onClick={rename}
+                  aria-label={t.screen.rename}
+                  title={t.screen.rename}
+                  className="icon-btn"
+                >
+                  <IconPencil className="size-4" />
+                </button>
+              )}
+            </h1>
+            <p className="text-xs text-success">● {t.devices.online}</p>
+            <p className="text-sm text-muted">{ended ? t.screen.ended : t.screen.waiting}</p>
+            <p className="text-sm text-muted">{t.screen.waitingHint}</p>
+            {error && (
+              <p role="alert" className="text-sm text-danger">
+                {error}
+              </p>
+            )}
+            <button type="button" onClick={exit} className="btn btn-secondary">
+              {t.screen.exit}
+            </button>
+          </>
+        )}
+      </div>
+    </main>
+  );
+}

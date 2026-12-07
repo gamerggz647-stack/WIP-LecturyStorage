@@ -20,7 +20,7 @@ async function Content({ params }: { params: Promise<{ id: string }> }) {
   // RLS: only the owner can read their sessions.
   const { data: s } = await supabase
     .from("control_sessions")
-    .select("id, code, channel_key, current_page, status, expires_at, file_id")
+    .select("id, channel_key, current_page, status, expires_at, file_id")
     .eq("id", id)
     .maybeSingle();
   if (!s || s.status !== "active" || new Date(s.expires_at) < new Date()) notFound();
@@ -31,7 +31,6 @@ async function Content({ params }: { params: Promise<{ id: string }> }) {
     <ControlPanel
       sessionId={s.id}
       channelKey={s.channel_key}
-      code={s.code}
       name={file?.name ?? ""}
       initialPage={s.current_page}
     />
