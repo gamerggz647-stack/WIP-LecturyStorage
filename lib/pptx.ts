@@ -28,8 +28,11 @@ export type PptxImage = { x: number; y: number; w: number; h: number; url: strin
 export type PptxSlide = { background?: string; shapes: PptxShape[]; images: PptxImage[] };
 export type Pptx = { width: number; height: number; slides: PptxSlide[]; blobUrls: string[] };
 
+/** Anything with childNodes/getElementsByTagName: a parsed XML root (Document) or an element. */
+type DomNode = Element | Document;
+
 /** Element children (childNodes, so older DOM implementations work too). */
-function children(el: Element): Element[] {
+function children(el: DomNode): Element[] {
   const out: Element[] = [];
   for (let i = 0; i < el.childNodes.length; i++) {
     const n = el.childNodes[i];
@@ -39,12 +42,12 @@ function children(el: Element): Element[] {
 }
 
 /** Direct children with the given qualified tag name. */
-function kids(el: Element, name: string): Element[] {
+function kids(el: DomNode, name: string): Element[] {
   return children(el).filter((c) => c.tagName === name);
 }
 
 /** All descendants with the given qualified tag name (prefixed names are stable in OOXML). */
-function all(el: Element | null | undefined, name: string): Element[] {
+function all(el: DomNode | null | undefined, name: string): Element[] {
   if (!el) return [];
   const list = el.getElementsByTagName(name);
   const out: Element[] = [];
@@ -52,7 +55,7 @@ function all(el: Element | null | undefined, name: string): Element[] {
   return out;
 }
 
-function first(el: Element | null | undefined, name: string): Element | null {
+function first(el: DomNode | null | undefined, name: string): Element | null {
   if (!el) return null;
   return kids(el, name)[0] ?? null;
 }
