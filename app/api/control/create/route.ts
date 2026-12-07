@@ -25,7 +25,8 @@ export async function POST(req: Request) {
     .eq("id", fileId)
     .is("deleted_at", null)
     .single();
-  if (!file) return NextResponse.json({ error: "not found" }, { status: 404 });
+  if (!file)
+    return NextResponse.json({ error: "not found", detail: "file not found" }, { status: 404 });
   if (!PRESENTABLE.has(file.mime_type))
     return NextResponse.json({ error: "unsupported format" }, { status: 415 });
 
@@ -36,7 +37,11 @@ export async function POST(req: Request) {
     .eq("id", deviceId)
     .eq("role", "screen")
     .maybeSingle();
-  if (!device) return NextResponse.json({ error: "device not found" }, { status: 404 });
+  if (!device)
+    return NextResponse.json(
+      { error: "device not found", detail: "this screen is not registered anymore" },
+      { status: 404 },
+    );
 
   // One active session per screen: presenting again replaces it safely.
   await supabase
@@ -46,6 +51,7 @@ export async function POST(req: Request) {
     .eq("status", "active");
 
   // The 6-digit code stays (schema compatibility); the device flow never shows it.
+  let insertError = "";
   for (let i = 0; i < 5; i++) {
     const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
     // Every session field is written explicitly — never rely on DB defaults.
@@ -66,7 +72,19 @@ export async function POST(req: Request) {
       .select("id")
       .single();
     if (!error) return NextResponse.json(data);
-    if (error.code !== "23505") break; // not a code collision
+    if (error.code !== "23505") {
+      // e.g. "Could not find the 'channel_key' column" — the session table
+      // does not match what the app writes. sql/005 repairs it.
+      insertError = error.message;
+      break; // not a code collision
+    }
   }
-  return NextResponse.json({ error: "could not create session" }, { status: 500 });
+  console.error("control/create: session insert failed:", insertError);
+  return NextResponse.json(
+    {
+      error: "could not create session",
+      detail: `${insertError} — run sql/005_control_sessions_align.sql in the Supabase SQL editor`,
+    },
+    { status: 500 },
+  );
 }

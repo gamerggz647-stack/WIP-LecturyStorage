@@ -106,6 +106,7 @@ export default function BigScreen({ role }: { role: "control" | "screen" | null 
           body: JSON.stringify({ clientId }),
         });
         if (res.ok) {
+          setError("");
           const d = await res.json().catch(() => ({}));
           const s = (d.session ?? null) as Session | null;
           const prev = sessionRef.current;
@@ -122,6 +123,10 @@ export default function BigScreen({ role }: { role: "control" | "screen" | null 
             sessionRef.current = s;
             setSession(s);
           }
+        } else if (res.status >= 500) {
+          // e.g. the signed file URL could not be created — say so instead of
+          // silently staying on the waiting screen forever.
+          setError(t.control.failed);
         }
       } catch {
         /* transient network error — the next tick retries */

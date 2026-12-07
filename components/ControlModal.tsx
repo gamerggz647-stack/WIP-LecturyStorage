@@ -62,7 +62,9 @@ export default function ControlModal({
       const d = await res.json().catch(() => ({}));
       if (res.ok && d.id) router.push(`/control/${d.id}`);
       else if (res.status === 415) setError(t.control.unsupported);
-      else setError(t.control.failed);
+      // A "detail" from the server names the real cause (e.g. a missing
+      // control_sessions column) — the fastest way to debug from a phone.
+      else setError(d.detail ? `${t.control.failed} ${d.detail}` : t.control.failed);
     } catch {
       setError(t.control.failed);
     } finally {
