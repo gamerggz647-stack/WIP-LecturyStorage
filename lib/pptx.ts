@@ -139,6 +139,22 @@ const IMAGE_MIME: Record<string, string> = {
   wmf: "image/wmf",
 };
 
+/** Largest .pptx we download for the Big Screen (the bucket itself caps uploads at 10 MB). */
+const MAX_PPTX_BYTES = 20 * 1024 * 1024;
+const MAX_SLIDES = 500;
+
+/** The parts the parser below actually reads (verified: nothing else is looked up in the zip). */
+const PPTX_PARTS =
+  /^ppt\/(?:presentation\.xml|_rels\/presentation\.xml\.rels|slides\/[^/]+\.xml|slides\/_rels\/[^/]+\.rels)$/;
+const MEDIA_PART = /^ppt\/media\/[^/]+\.([A-Za-z0-9]+)$/;
+
+/** unzip() filter: everything else (layouts, masters, themes, fonts, video…) is never inflated. */
+function keepPart(name: string): boolean {
+  if (PPTX_PARTS.test(name)) return true;
+  const m = MEDIA_PART.exec(name);
+  return !!m && Object.prototype.hasOwnProperty.call(IMAGE_MIME, m[1].toLowerCase());
+}
+
 function imageMime(path: string): string {
   const ext = path.includes(".") ? path.split(".").pop()!.toLowerCase() : "";
   return IMAGE_MIME[ext] ?? "application/octet-stream";
@@ -211,7 +227,10 @@ export async function loadPptx(url: string): Promise<Pptx> {
 
   const res = await fetch(url);
   if (!res.ok) throw new Error("fetch");
-  const zip = await unzip(await res.arrayBuffer());
+  if (Number(res.headers.get("content-length") ?? 0) > MAX_PPTX_BYTES) throw new Error("zip-limit");
+  const data = await res.arrayBuffer();
+  if (data.byteLength > MAX_PPTX_BYTES) throw new Error("zip-limit");
+  const zip = await unzip(data, { filter: keepPart });
 
   const parser = new DOMParser();
   const xml = (name: string): Document => {
@@ -239,7 +258,9 @@ export async function loadPptx(url: string): Promise<Pptx> {
   // Slide order comes from p:sldIdLst; keep it exactly as authored.
   const blobs = new Map<string, string>();
   const blobUrls: string[] = [];
-  const slides = all(pres, "p:sldId")
+  const slideIds = all(pres, "p:sldId");
+  if (slideIds.length > MAX_SLIDES) throw new Error("zip-limit");
+  const slides = slideIds
     .map((sldId) => relMap.get(attr(sldId, "r:id") ?? ""))
     .filter((p): p is string => !!p)
     .map((path) => parseSlide(xml(path), path, zip, blobs, blobUrls));

@@ -50,7 +50,9 @@ export async function POST(req: Request) {
     .eq("device_id", deviceId)
     .eq("status", "active");
 
-  // The 6-digit code stays (schema compatibility); the device flow never shows it.
+  // `code` is a legacy NOT NULL UNIQUE column left over from the removed
+  // 6-digit join flow. Nothing reads it anymore; it is still filled (random,
+  // retried on collision) only so inserts keep satisfying the old schema.
   let insertError = "";
   for (let i = 0; i < 5; i++) {
     const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
@@ -79,12 +81,12 @@ export async function POST(req: Request) {
       break; // not a code collision
     }
   }
-  console.error("control/create: session insert failed:", insertError);
-  return NextResponse.json(
-    {
-      error: "could not create session",
-      detail: `${insertError} — run sql/005_control_sessions_align.sql in the Supabase SQL editor`,
-    },
-    { status: 500 },
+  // The raw database message stays in the server log (it can name tables and
+  // columns); the client only learns that the session could not be created.
+  console.error(
+    "control/create: session insert failed:",
+    insertError,
+    "— if a column is missing, run sql/005_control_sessions_align.sql",
   );
+  return NextResponse.json({ error: "could not create session" }, { status: 500 });
 }

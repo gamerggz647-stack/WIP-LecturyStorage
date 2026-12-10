@@ -1,6 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { reachableFolders } from "@/lib/folders";
-import { QUOTA_BYTES } from "@/lib/limits";
+import { PAGE_SIZE, QUOTA_BYTES, TRASH_DAYS } from "@/lib/limits";
 
 // Server-only data access. Client components must import only TYPES from here
 // (`import type`): this module builds a Supabase client via next/headers, and
@@ -25,16 +25,17 @@ export type TrashFile = { id: string; name: string; size_bytes: number; deleted_
 
 export type Stats = { lectures: number; folders: number; bytes: number; starred: number; quota: number };
 
-const TRASH_DAYS = 30;
-
 type DB = Awaited<ReturnType<typeof createClient>>;
 
 async function liveFolders(supabase: DB) {
+  // Explicit cap: the Supabase API returns at most 1000 rows per request
+  // anyway, so make the limit visible here instead of silent.
   const { data } = await supabase
     .from("folders")
     .select("id,parent_id,name,starred")
     .is("deleted_at", null)
-    .order("name");
+    .order("name")
+    .limit(1000);
   const all: FolderRow[] = reachableFolders(data ?? []);
   return { all, byId: new Map(all.map((f): [string, FolderRow] => [f.id, f])) };
 }
@@ -48,7 +49,7 @@ type RawFile = {
   folder_id: string | null;
 };
 
-export async function loadView(folderId: string | null) {
+export async function loadView(folderId: string | null, limit = PAGE_SIZE) {
   const supabase = await createClient();
   const { all } = await liveFolders(supabase);
 
@@ -72,28 +73,61 @@ export async function loadView(folderId: string | null) {
     .from("files")
     .select("id,name,size_bytes,created_at,starred")
     .is("deleted_at", null)
-    .order("name");
+    .order("name")
+    .order("id") // stable order across pages
+    .limit(limit + 1); // one extra row tells whether there is more
   q = folderId ? q.eq("folder_id", folderId) : q.is("folder_id", null);
-  const { data: files } = await q;
+  const { data } = await q;
+  const rows = (data ?? []) as FileItem[];
 
-  return { crumbs, folder, folders, files: (files ?? []) as FileItem[] };
+  return { crumbs, folder, folders, files: rows.slice(0, limit), hasMore: rows.length > limit };
 }
+
+type HomeStatsRow = { lectures: number | string; folders: number | string; starred: number | string };
 
 /** Home dashboard: stats + the most recent lectures across all folders. */
 export async function loadHome() {
   const supabase = await createClient();
-  const { all, byId } = await liveFolders(supabase);
+  const [{ all, byId }, statsRes, usedRes, recentRes] = await Promise.all([
+    liveFolders(supabase),
+    // Counts computed in the database (sql/006 `home_stats`, runs under RLS).
+    supabase.rpc("home_stats"),
+    // Exact total including trashed rows: they occupy storage until purged.
+    supabase.rpc("storage_used"),
+    supabase
+      .from("files")
+      .select("id,name,size_bytes,created_at,starred,folder_id")
+      .is("deleted_at", null)
+      .order("created_at", { ascending: false })
+      .limit(40),
+  ]);
 
-  // Includes trashed rows: they still occupy storage until purged.
+  const recent: FileItem[] = ((recentRes.data ?? []) as RawFile[])
+    .filter((f) => !f.folder_id || byId.has(f.folder_id))
+    .slice(0, 8)
+    .map((f) => withLocation(f, byId));
+
+  const used = usedRes.data;
+  const row = (Array.isArray(statsRes.data) ? statsRes.data[0] : statsRes.data) as HomeStatsRow | null | undefined;
+  if (!statsRes.error && row && typeof used === "number") {
+    const stats: Stats = {
+      lectures: Number(row.lectures) || 0,
+      folders: Number(row.folders) || 0,
+      bytes: used,
+      starred: Number(row.starred) || 0,
+      quota: QUOTA_BYTES,
+    };
+    return { stats, recent };
+  }
+
+  // Fallback (sql/006 not applied yet, or an RPC failed): the old full scan,
+  // so the dashboard never breaks.
+  if (statsRes.error) console.error("loadHome: home_stats failed, using full scan:", statsRes.error.message);
   const { data } = await supabase
     .from("files")
-    .select("id,name,size_bytes,created_at,starred,folder_id,deleted_at")
-    .order("created_at", { ascending: false });
-  const rows = (data ?? []) as (RawFile & { deleted_at: string | null })[];
-
+    .select("id,size_bytes,starred,folder_id,deleted_at");
+  const rows = (data ?? []) as { id: string; size_bytes: number; starred: boolean; folder_id: string | null; deleted_at: string | null }[];
   const live = rows.filter((f) => !f.deleted_at && (!f.folder_id || byId.has(f.folder_id)));
-  // Exact total from the database (not capped by the API row limit); falls back to the fetched rows.
-  const { data: used } = await supabase.rpc("storage_used");
   const stats: Stats = {
     lectures: live.length,
     folders: all.length,
@@ -101,7 +135,6 @@ export async function loadHome() {
     starred: live.filter((f) => f.starred).length + all.filter((f) => f.starred).length,
     quota: QUOTA_BYTES,
   };
-  const recent: FileItem[] = live.slice(0, 8).map((f) => withLocation(f, byId));
   return { stats, recent };
 }
 
@@ -132,7 +165,7 @@ export async function loadRecent() {
   return { files };
 }
 
-export async function loadStarred() {
+export async function loadStarred(limit = PAGE_SIZE) {
   const supabase = await createClient();
   const { all, byId } = await liveFolders(supabase);
   const { data } = await supabase
@@ -140,14 +173,18 @@ export async function loadStarred() {
     .select("id,name,size_bytes,created_at,starred,folder_id")
     .is("deleted_at", null)
     .eq("starred", true)
-    .order("name");
-  const files = ((data ?? []) as RawFile[])
+    .order("name")
+    .order("id") // stable order across pages
+    .limit(limit + 1); // one extra row tells whether there is more
+  const rows = (data ?? []) as RawFile[];
+  const files = rows
+    .slice(0, limit)
     .filter((f) => !f.folder_id || byId.has(f.folder_id))
     .map((f) => withLocation(f, byId));
   const folders: FolderItem[] = all
     .filter((f) => f.starred)
     .map((f) => ({ id: f.id, name: f.name, starred: true }));
-  return { folders, files };
+  return { folders, files, hasMore: rows.length > limit };
 }
 
 export async function loadTrash() {

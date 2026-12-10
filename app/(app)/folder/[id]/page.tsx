@@ -2,18 +2,23 @@ import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import Explorer from "@/components/Explorer";
 import { loadView } from "@/lib/data";
+import { moreHref, pageLimit } from "@/lib/paging";
 
-export default function FolderPage({ params }: { params: Promise<{ id: string }> }) {
+type Params = Promise<{ id: string }>;
+type SearchParams = Promise<Record<string, string | string[] | undefined>>;
+
+export default function FolderPage({ params, searchParams }: { params: Params; searchParams: SearchParams }) {
   return (
     <Suspense fallback={<p className="text-sm text-muted">…</p>}>
-      <Content params={params} />
+      <Content params={params} searchParams={searchParams} />
     </Suspense>
   );
 }
 
-async function Content({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
-  const view = await loadView(id);
+async function Content({ params, searchParams }: { params: Params; searchParams: SearchParams }) {
+  const [{ id }, sp] = await Promise.all([params, searchParams]);
+  const limit = pageLimit(sp.n);
+  const view = await loadView(id, limit);
   if (!view) notFound();
-  return <Explorer folderId={id} {...view} />;
+  return <Explorer folderId={id} {...view} moreHref={moreHref(`/folder/${encodeURIComponent(id)}`, limit)} />;
 }

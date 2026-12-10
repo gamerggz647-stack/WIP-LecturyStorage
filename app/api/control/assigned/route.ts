@@ -6,6 +6,10 @@ import { admin } from "@/lib/supabase/admin";
  * The Big Screen polls this endpoint: it doubles as the presence heartbeat
  * and returns the presentation currently assigned to that screen, including
  * a short-lived signed URL for the file (server-side only).
+ *
+ * The screen sends `have` = the session id it is already showing. For that
+ * session the URL is omitted: minting a new signed URL every 3 s per screen
+ * is pure waste. A new or different session always gets one.
  */
 export async function POST(req: Request) {
   const supabase = await createClient();
@@ -17,6 +21,7 @@ export async function POST(req: Request) {
   const body = await req.json().catch(() => ({}));
   const clientId = typeof body?.clientId === "string" && /^[\w-]{8,64}$/.test(body.clientId) ? body.clientId : null;
   if (!clientId) return NextResponse.json({ error: "bad request" }, { status: 400 });
+  const have = typeof body?.have === "string" && body.have.length <= 64 ? body.have : null;
 
   // RLS: only this user's devices are visible.
   const { data: device } = await supabase
@@ -50,17 +55,17 @@ export async function POST(req: Request) {
     .maybeSingle();
   if (!file) return NextResponse.json({ session: null });
 
+  const base = {
+    id: s.id,
+    channelKey: s.channel_key,
+    page: s.current_page,
+    name: file.name,
+    mime: file.mime_type,
+  };
+  if (have === s.id) return NextResponse.json({ session: base });
+
   const { data: signed } = await admin.storage.from("lectures").createSignedUrl(file.storage_path, 4 * 60 * 60);
   if (!signed) return NextResponse.json({ error: "storage error" }, { status: 500 });
 
-  return NextResponse.json({
-    session: {
-      id: s.id,
-      channelKey: s.channel_key,
-      page: s.current_page,
-      name: file.name,
-      url: signed.signedUrl,
-      mime: file.mime_type,
-    },
-  });
+  return NextResponse.json({ session: { ...base, url: signed.signedUrl } });
 }

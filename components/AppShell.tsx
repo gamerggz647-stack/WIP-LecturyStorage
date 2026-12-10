@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { useT } from "@/lib/i18n/client";
 import LangSwitcher from "@/components/LangSwitcher";
 import ThemeToggle from "@/components/ThemeToggle";
@@ -41,11 +41,12 @@ export default function AppShell({
 }) {
   const t = useT();
   const pathname = usePathname();
-  const [open, setOpen] = useState(false);
+  // The mobile drawer stays open only on the page where it was opened, so
+  // navigating closes it (no setState-in-effect needed).
+  const [openOn, setOpenOn] = useState<string | null>(null);
+  const open = openOn === pathname;
+  const setOpen = (v: boolean) => setOpenOn(v ? pathname : null);
   const active = activeKey(pathname);
-
-  // close the mobile drawer after navigating
-  useEffect(() => setOpen(false), [pathname]);
 
   const items: { key: Key; href: string; label: string; icon: ReactNode }[] = [
     { key: "home", href: "/", label: t.nav.home, icon: <IconHome className="size-5" /> },

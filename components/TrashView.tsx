@@ -2,12 +2,15 @@
 
 import { useRouter } from "next/navigation";
 import { useMemo, useState, useSyncExternalStore } from "react";
-import { restoreItem } from "@/app/login/actions";
+import { emptyTrash, purgeItem, restoreItem } from "@/app/login/actions";
 import type { TrashFile, TrashFolder } from "@/lib/data";
 import { useLang, useT } from "@/lib/i18n/client";
-import { IconFile, IconFolder, IconRestore } from "@/components/Icons";
+import { IconFile, IconFolder, IconRestore, IconTrash } from "@/components/Icons";
 
 const subscribeNoop = () => () => {};
+
+/** busyId value while the whole trash is being emptied */
+const ALL = "*";
 
 function TrashRow({
   kind,
@@ -15,14 +18,18 @@ function TrashRow({
   meta,
   busy,
   label,
+  purgeLabel,
   onRestore,
+  onPurge,
 }: {
   kind: "folder" | "file";
   name: string;
   meta: string;
   busy: boolean;
   label: string;
+  purgeLabel: string;
   onRestore: () => void;
+  onPurge: () => void;
 }) {
   return (
     <li className="flex items-center gap-3 px-4 py-3">
@@ -36,6 +43,17 @@ function TrashRow({
       <button type="button" disabled={busy} onClick={onRestore} className="btn btn-secondary h-9">
         <IconRestore className="size-4" />
         {label}
+      </button>
+      <button
+        type="button"
+        disabled={busy}
+        onClick={onPurge}
+        aria-label={purgeLabel}
+        title={purgeLabel}
+        className="btn btn-secondary h-9 text-danger"
+      >
+        <IconTrash className="size-4" />
+        <span className="hidden sm:inline">{purgeLabel}</span>
       </button>
     </li>
   );
@@ -61,21 +79,48 @@ export default function TrashView({ folders, files }: { folders: TrashFolder[]; 
     return hydrated && !isNaN(d.getTime()) ? `${t.dash.deleted} · ${fmt.format(d)}` : "";
   };
 
-  async function restore(kind: "folder" | "file", id: string) {
+  // One operation at a time: every button is disabled while something runs.
+  async function act(id: string, op: () => Promise<{ error?: string }>) {
     setBusyId(id);
-    const r = await restoreItem(kind, id);
-    setError(r.error ?? "");
-    setBusyId(null);
-    if (!r.error) router.refresh();
+    try {
+      const r = await op();
+      setError(r.error ?? "");
+      if (!r.error) router.refresh();
+    } catch {
+      setError(t.errors.generic);
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  const restore = (kind: "folder" | "file", id: string) => act(id, () => restoreItem(kind, id));
+
+  function purge(kind: "folder" | "file", id: string, name: string) {
+    if (!window.confirm(t.dash.deleteForeverConfirm.replace("{name}", name))) return;
+    void act(id, () => purgeItem(kind, id));
+  }
+
+  function purgeAll() {
+    if (!window.confirm(t.dash.emptyTrashConfirm)) return;
+    void act(ALL, () => emptyTrash());
   }
 
   const empty = folders.length === 0 && files.length === 0;
+  const busy = busyId !== null;
 
   return (
     <div className="space-y-6">
-      <section className="space-y-1">
-        <h2 className="text-2xl font-semibold">{t.dash.trashTitle}</h2>
-        <p className="text-sm text-muted">{t.dash.trashNote}</p>
+      <section className="flex flex-wrap items-start justify-between gap-3">
+        <div className="space-y-1">
+          <h2 className="text-2xl font-semibold">{t.dash.trashTitle}</h2>
+          <p className="text-sm text-muted">{t.dash.trashNote}</p>
+        </div>
+        {!empty && (
+          <button type="button" disabled={busy} onClick={purgeAll} className="btn btn-secondary h-9 text-danger">
+            <IconTrash className="size-4" />
+            {t.dash.emptyTrashAction}
+          </button>
+        )}
       </section>
       {error && (
         <p role="alert" className="text-sm text-danger">
@@ -92,9 +137,11 @@ export default function TrashView({ folders, files }: { folders: TrashFolder[]; 
               kind="folder"
               name={f.name}
               meta={when(f.deleted_at)}
-              busy={busyId === f.id}
+              busy={busy}
               label={t.dash.restore}
+              purgeLabel={t.dash.deleteForever}
               onRestore={() => restore("folder", f.id)}
+              onPurge={() => purge("folder", f.id, f.name)}
             />
           ))}
           {files.map((f) => (
@@ -103,9 +150,11 @@ export default function TrashView({ folders, files }: { folders: TrashFolder[]; 
               kind="file"
               name={f.name}
               meta={when(f.deleted_at)}
-              busy={busyId === f.id}
+              busy={busy}
               label={t.dash.restore}
+              purgeLabel={t.dash.deleteForever}
               onRestore={() => restore("file", f.id)}
+              onPurge={() => purge("file", f.id, f.name)}
             />
           ))}
         </ul>

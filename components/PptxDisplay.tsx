@@ -65,8 +65,11 @@ export default function PptxDisplay({ info }: { info: DisplayInfo }) {
         if (cancelled) return;
         setDeck(loaded);
         setSlide((p) => Math.min(Math.max(1, p), loaded!.slides.length));
-      } catch {
-        if (!cancelled) setError(t.screen.loadFailed);
+      } catch (e) {
+        if (!cancelled) {
+          // "zip-limit": too many slides/entries or content that inflates past the limits
+          setError(e instanceof Error && e.message === "zip-limit" ? t.screen.tooComplex : t.screen.loadFailed);
+        }
       }
     })();
     return () => {

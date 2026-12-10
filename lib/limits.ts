@@ -1,21 +1,32 @@
 /**
- * Shared upload limits and file-type rules.
+ * Shared limits (upload size, quota, trash retention, page size) and
+ * file-type rules.
  *
  * This module must stay import-free: it is bundled into client components
  * (Explorer) as well as server code. Anything that touches next/headers or
  * the server Supabase client must NOT be imported from here.
  */
 
-/** Per-user storage quota (display only; enforcement happens at insert time). */
+/**
+ * Per-user storage quota (5 GB). Enforced by the DB trigger `files_quota`,
+ * which also overwrites size_bytes with the real object size; the browser
+ * pre-check against this constant is UX only.
+ */
 export const QUOTA_BYTES = 5 * 1024 ** 3;
 
 /**
- * Upload size cap. 50 MB is the ceiling for Supabase standard uploads —
- * larger objects would need the resumable (tus) API. Files are uploaded
- * browser → Supabase Storage directly, so no platform request-body limit
- * (e.g. Vercel's 4.5 MB serverless cap) applies.
+ * Upload size cap: the `lectures` bucket's file size limit (10 MB =
+ * 10485760). Keep the two in sync. Size and MIME type are enforced by the
+ * bucket, the quota by the DB trigger `files_quota`; the browser checks
+ * against these constants are UX only (a clear message before any upload).
  */
-export const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
+export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
+
+/** Days a trashed item stays restorable; the maintenance cron purges it after that. */
+export const TRASH_DAYS = 30;
+
+/** Rows per page in file lists; "Show more" adds another page. */
+export const PAGE_SIZE = 100;
 
 export type UploadKind = "pdf" | "zip" | "ole" | "text";
 

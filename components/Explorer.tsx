@@ -44,6 +44,9 @@ type Props = {
   files: FileItem[];
   crumbs?: { id: string; name: string }[];
   stats?: Stats;
+  /** more files exist than were loaded; `moreHref` loads the next page */
+  hasMore?: boolean;
+  moreHref?: string;
 };
 
 const subscribeNoop = () => () => {};
@@ -62,6 +65,21 @@ function formatSize(bytes: number) {
     i++;
   }
   return `${value >= 10 ? value.toFixed(0) : value.toFixed(1)} ${units[i]}`;
+}
+
+/** A Storage upload rejected by the bucket's file size limit. */
+function isTooLarge(e: { message?: string; status?: unknown; statusCode?: unknown; code?: unknown }) {
+  return (
+    e.status === 413 ||
+    e.statusCode === "413" ||
+    e.code === "EntityTooLarge" ||
+    /maximum allowed size|too large/i.test(e.message ?? "")
+  );
+}
+
+/** Seconds from now until `ts` (negative = past). Relative dates are rendered after hydration only. */
+function secondsFromNow(ts: number) {
+  return Math.round((ts - Date.now()) / 1000);
 }
 
 function fileColor(name: string) {
@@ -246,7 +264,17 @@ function FileRow({
   );
 }
 
-export default function Explorer({ variant = "files", folderId, folder = null, folders, files, crumbs, stats }: Props) {
+export default function Explorer({
+  variant = "files",
+  folderId,
+  folder = null,
+  folders,
+  files,
+  crumbs,
+  stats,
+  hasMore = false,
+  moreHref,
+}: Props) {
   const t = useT();
   const lang = useLang();
   const router = useRouter();
@@ -286,7 +314,7 @@ export default function Explorer({ variant = "files", folderId, folder = null, f
   function relTime(iso: string) {
     const ts = new Date(iso).getTime();
     if (!hydrated || isNaN(ts)) return "";
-    const sec = Math.round((ts - Date.now()) / 1000);
+    const sec = secondsFromNow(ts);
     const abs = Math.abs(sec);
     const steps: [Intl.RelativeTimeFormatUnit, number][] = [
       ["year", 31_536_000],
@@ -350,16 +378,16 @@ export default function Explorer({ variant = "files", folderId, folder = null, f
     setError("");
     // Validate before any network work, so every rejection has a clear reason
     // (a generic "Upload failed." is what made pptx uploads look mysterious).
-    if (file.size === 0) return setError("Files must be between 1 byte and 50 MB.");
+    if (file.size === 0) return setError(t.dash.emptyFile);
     if (file.size > MAX_UPLOAD_BYTES)
       return setError(t.dash.tooLarge.replace("{n}", formatSize(MAX_UPLOAD_BYTES)));
     const name = file.name.trim().replace(/[\/\\]/g, "_");
-    if (!name || name.length > 200) return setError("Invalid file name.");
+    if (!name || name.length > 200) return setError(t.errors.invalidName);
     const ext = name.includes(".") ? name.split(".").pop()!.toLowerCase() : "";
     const type = UPLOAD_TYPES[ext];
-    if (!type) return setError("Allowed types: PDF, DOCX, PPTX, DOC, PPT, TXT.");
+    if (!type) return setError(t.dash.badType);
     const head = new Uint8Array(await file.slice(0, 8192).arrayBuffer());
-    if (!sniffMatches(type.kind, head)) return setError("File content does not match its extension.");
+    if (!sniffMatches(type.kind, head)) return setError(t.dash.badContent);
 
     setBusy(true);
     try {
@@ -374,11 +402,11 @@ export default function Explorer({ variant = "files", folderId, folder = null, f
           .eq("id", folderId)
           .is("deleted_at", null)
           .maybeSingle();
-        if (!folder) return setError("Folder not found.");
+        if (!folder) return setError(t.errors.parentNotFound);
       }
       const { data: used } = await supabase.rpc("storage_used");
       if (typeof used === "number" && used + file.size > QUOTA_BYTES)
-        return setError("Storage quota exceeded.");
+        return setError(t.dash.quotaExceeded);
 
       const {
         data: { user },
@@ -390,7 +418,12 @@ export default function Explorer({ variant = "files", folderId, folder = null, f
       const { error: upErr } = await supabase.storage
         .from("lectures")
         .upload(path, file, { contentType: type.mime, upsert: false });
-      if (upErr) return setError(upErr.message);
+      if (upErr) {
+        console.error("upload: storage", upErr);
+        return setError(
+          isTooLarge(upErr) ? t.dash.tooLarge.replace("{n}", formatSize(MAX_UPLOAD_BYTES)) : t.dash.uploadFailed,
+        );
+      }
 
       const { error: dbErr } = await supabase.from("files").insert({
         id,
@@ -403,7 +436,14 @@ export default function Explorer({ variant = "files", folderId, folder = null, f
       if (dbErr) {
         // Never leave an orphaned storage object behind a failed row.
         await supabase.storage.from("lectures").remove([path]);
-        return setError(dbErr.code === "23505" ? "A file with this name already exists here." : dbErr.message);
+        console.error("upload: files row", dbErr);
+        return setError(
+          dbErr.code === "23505"
+            ? t.errors.nameExists
+            : /quota/i.test(dbErr.message ?? "")
+              ? t.dash.quotaExceeded
+              : t.dash.uploadFailed,
+        );
       }
       router.refresh();
     } catch {
@@ -670,6 +710,13 @@ export default function Explorer({ variant = "files", folderId, folder = null, f
                 </ul>
               ) : (
                 <p className="text-sm text-muted">{emptyFiles}</p>
+              )}
+              {hasMore && moreHref && files.length > 0 && (
+                <div className="flex justify-center">
+                  <Link href={moreHref} scroll={false} className="btn btn-secondary">
+                    {t.dash.showMore}
+                  </Link>
+                </div>
               )}
             </section>
           )}

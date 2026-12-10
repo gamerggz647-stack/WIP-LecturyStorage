@@ -1,17 +1,42 @@
-import { createHash } from "node:crypto";
+import { createHash, timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { admin } from "@/lib/supabase/admin";
+import { isUuid } from "@/lib/ids";
+import { LIMITS, clientIp, ipKey, rateLimit } from "@/lib/rate-limit";
+
+const SECRET_RE = /^[0-9a-f]{64}$/i; // 32 random bytes, hex (see /api/qr/create)
+
+function sameHash(a: string, b: string): boolean {
+  const x = Buffer.from(a, "hex");
+  const y = Buffer.from(b, "hex");
+  return x.length === 32 && y.length === 32 && timingSafeEqual(x, y);
+}
 
 export async function POST(request: Request) {
   const { id, secret } = await request.json().catch(() => ({}) as { id?: unknown; secret?: unknown });
-  if (typeof id !== "string" || typeof secret !== "string") {
+  // Malformed input never reaches the database.
+  if (!isUuid(id) || typeof secret !== "string" || !SECRET_RE.test(secret)) {
     return NextResponse.json({ status: "invalid" }, { status: 400 });
   }
+
+  const { max, windowSeconds } = LIMITS.qrStatus;
+  const limit = await rateLimit(`qr:status:${ipKey(clientIp(request))}`, max, windowSeconds);
+  if (!limit.ok) {
+    return NextResponse.json(
+      { status: "rate_limited" },
+      { status: 429, headers: { "Retry-After": String(limit.retryAfter) } },
+    );
+  }
+
   const hash = createHash("sha256").update(secret).digest("hex");
 
-  const { data: row } = await admin.from("qr_logins").select("*").eq("id", id).maybeSingle();
-  if (!row || row.secret_hash !== hash || new Date(row.expires_at) < new Date()) {
+  const { data: row } = await admin
+    .from("qr_logins")
+    .select("id,status,secret_hash,expires_at")
+    .eq("id", id)
+    .maybeSingle();
+  if (!row || typeof row.secret_hash !== "string" || !sameHash(row.secret_hash, hash) || new Date(row.expires_at) < new Date()) {
     return NextResponse.json({ status: "expired" });
   }
   if (row.status !== "approved") return NextResponse.json({ status: row.status });

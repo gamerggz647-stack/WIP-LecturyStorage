@@ -16,6 +16,8 @@ export const PPTX_MIME =
 const PDF_MIME = "application/pdf";
 
 type Session = { id: string; channelKey: string; page: number; url: string; name: string; mime: string };
+/** Poll reply: `url` is omitted for the session this screen already shows (`have`). */
+type Polled = Omit<Session, "url"> & { url?: string };
 type Device = { id: string; name: string };
 
 /**
@@ -103,12 +105,12 @@ export default function BigScreen({ role }: { role: "control" | "screen" | null 
         const res = await fetch("/api/control/assigned", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ clientId }),
+          body: JSON.stringify({ clientId, have: sessionRef.current?.id ?? null }),
         });
         if (res.ok) {
           setError("");
           const d = await res.json().catch(() => ({}));
-          const s = (d.session ?? null) as Session | null;
+          const s = (d.session ?? null) as Polled | null;
           const prev = sessionRef.current;
           if (!s) {
             // The phone ended the presentation (or it expired).
@@ -118,10 +120,12 @@ export default function BigScreen({ role }: { role: "control" | "screen" | null 
               setEnded(true);
               setTimeout(() => setEnded(false), 4000);
             }
-          } else if (!prev || prev.id !== s.id) {
-            // New assignment, or the phone presented a different file.
-            sessionRef.current = s;
-            setSession(s);
+          } else if ((!prev || prev.id !== s.id) && s.url) {
+            // New assignment, or the phone presented a different file. (Always
+            // carries a url: `have` named a different session or none.)
+            const next: Session = { ...s, url: s.url };
+            sessionRef.current = next;
+            setSession(next);
           }
         } else if (res.status >= 500) {
           // e.g. the signed file URL could not be created — say so instead of

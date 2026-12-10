@@ -92,7 +92,11 @@ export default function PdfDisplay({ info }: { info: DisplayInfo }) {
           import.meta.url,
         ).toString();
 
-        loadingTask = lib.getDocument({ url: info.url });
+        // No eval()-compiled font glyphs (CVE-2024-4367 class). pdf.js <= 5.4
+        // honours this option; later versions dropped that code path and the
+        // option with it. Passed via a variable so it type-checks on both.
+        const params = { url: info.url, isEvalSupported: false };
+        loadingTask = lib.getDocument(params);
 
         const doc = await loadingTask.promise;
 

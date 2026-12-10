@@ -14,6 +14,25 @@ function clearIdle(res: NextResponse) {
   IDLE_COOKIES.forEach((n) => res.cookies.delete(n));
 }
 
+/**
+ * getUser() may refresh the auth tokens; setAll() then writes them onto the
+ * pass-through `response`. Any other response we return must carry them too,
+ * or the browser keeps the old (soon invalid) tokens. Pass `response` at call
+ * time: setAll() reassigns it.
+ */
+function withCookies<T extends NextResponse>(from: NextResponse, to: T): T {
+  from.cookies.getAll().forEach((c) => to.cookies.set(c));
+  return to;
+}
+
+function redirectWith(response: NextResponse, url: URL) {
+  return withCookies(response, NextResponse.redirect(url));
+}
+
+function jsonWith(response: NextResponse, body: unknown, init?: ResponseInit) {
+  return withCookies(response, NextResponse.json(body, init));
+}
+
 export async function updateSession(request: NextRequest) {
   let response = NextResponse.next({ request });
 
@@ -45,8 +64,7 @@ export async function updateSession(request: NextRequest) {
   const isPublic =
     isLogin ||
     path === "/api/qr/create" ||
-    path === "/api/qr/status" ||
-    path === "/api/control/join"; // legacy code join; /display now requires an authenticated Big Screen
+    path === "/api/qr/status";
   const isApi = path.startsWith("/api/");
   const isChoice = path === "/session-choice";
   const isRoleChoice = path === "/choose-role";
@@ -57,13 +75,13 @@ export async function updateSession(request: NextRequest) {
     if (!isPublic) {
       if (isApi) {
         // fetch() callers need a real 401, not the /login page
-        const denied = NextResponse.json({ error: "unauthorized" }, { status: 401 });
+        const denied = jsonWith(response, { error: "unauthorized" }, { status: 401 });
         clearIdle(denied);
         return denied;
       }
       const url = request.nextUrl.clone();
       url.pathname = "/login";
-      const redirect = NextResponse.redirect(url);
+      const redirect = redirectWith(response, url);
       clearIdle(redirect);
       return redirect;
     }
@@ -90,9 +108,8 @@ export async function updateSession(request: NextRequest) {
       url.pathname = "/login";
       url.search = "?reason=timeout";
       const out = isApi
-        ? NextResponse.json({ error: "session expired" }, { status: 401 })
-        : NextResponse.redirect(url);
-      response.cookies.getAll().forEach((c) => out.cookies.set(c));
+        ? jsonWith(response, { error: "session expired" }, { status: 401 })
+        : redirectWith(response, url);
       clearIdle(out);
       return out;
     }
@@ -104,14 +121,14 @@ export async function updateSession(request: NextRequest) {
   if (isLogin) {
     const url = request.nextUrl.clone();
     url.pathname = "/";
-    return NextResponse.redirect(url);
+    return redirectWith(response, url);
   }
 
   // No choice made on this device yet -> ask
   if (!policy && !isChoice && !isApi) {
     const url = request.nextUrl.clone();
     url.pathname = "/session-choice";
-    return NextResponse.redirect(url);
+    return redirectWith(response, url);
   }
 
   // Device role: ask once per device (after authentication), and keep
@@ -122,13 +139,13 @@ export async function updateSession(request: NextRequest) {
       const url = request.nextUrl.clone();
       url.pathname = "/choose-role";
       url.search = "";
-      return NextResponse.redirect(url);
+      return redirectWith(response, url);
     }
     if (role === "screen") {
       const url = request.nextUrl.clone();
       url.pathname = "/display";
       url.search = "";
-      return NextResponse.redirect(url);
+      return redirectWith(response, url);
     }
   }
 
