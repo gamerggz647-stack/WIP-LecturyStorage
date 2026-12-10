@@ -100,3 +100,6 @@ export const IconRestore = (p: IconProps) => (
 export const IconMonitor = (p: IconProps) => (
   <Svg {...p}><rect x="3" y="4" width="18" height="12" rx="2" /><path d="M12 16v4M8 20h8" /></Svg>
 );
+export const IconCheck = (p: IconProps) => (
+  <Svg {...p}><path d="M20 6 9 17l-5-5" /></Svg>
+);

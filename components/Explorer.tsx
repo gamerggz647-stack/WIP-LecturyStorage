@@ -15,9 +15,10 @@ import {
 } from "react";
 import { createFolder, deleteItem, getDownloadUrl, renameItem, toggleStar } from "@/app/login/actions";
 import { searchItems, type SearchResult } from "@/app/actions/search";
-import { MAX_UPLOAD_BYTES, QUOTA_BYTES, UPLOAD_TYPES, sniffMatches } from "@/lib/limits";
 import type { FileItem, FolderItem, Stats } from "@/lib/data";
-import { browserClient } from "@/lib/supabase/client";
+import { formatSize } from "@/lib/format";
+import FileTile from "@/components/FileTile";
+import { useUploads } from "@/components/Uploads";
 import ControlModal from "@/components/ControlModal";
 import { useLang, useT } from "@/lib/i18n/client";
 import {
@@ -54,53 +55,9 @@ const subscribeNoop = () => () => {};
 /** Presentable on a Big Screen today: PDF and PPTX. */
 const PRESENTABLE_RE = /\.(pdf|pptx)$/i;
 
-function formatSize(bytes: number) {
-  if (!Number.isFinite(bytes) || bytes < 0) return "";
-  if (bytes < 1024) return `${bytes} B`;
-  const units = ["KB", "MB", "GB", "TB"];
-  let value = bytes / 1024;
-  let i = 0;
-  while (value >= 1024 && i < units.length - 1) {
-    value /= 1024;
-    i++;
-  }
-  return `${value >= 10 ? value.toFixed(0) : value.toFixed(1)} ${units[i]}`;
-}
-
-/** A Storage upload rejected by the bucket's file size limit. */
-function isTooLarge(e: { message?: string; status?: unknown; statusCode?: unknown; code?: unknown }) {
-  return (
-    e.status === 413 ||
-    e.statusCode === "413" ||
-    e.code === "EntityTooLarge" ||
-    /maximum allowed size|too large/i.test(e.message ?? "")
-  );
-}
-
 /** Seconds from now until `ts` (negative = past). Relative dates are rendered after hydration only. */
 function secondsFromNow(ts: number) {
   return Math.round((ts - Date.now()) / 1000);
-}
-
-function fileColor(name: string) {
-  const ext = name.includes(".") ? name.split(".").pop()!.toLowerCase() : "";
-  if (ext === "pdf") return "#e5484d";
-  if (["ppt", "pptx", "key", "odp"].includes(ext)) return "#f08a24";
-  if (["doc", "docx", "odt", "rtf", "txt"].includes(ext)) return "#2f6bf0";
-  if (["xls", "xlsx", "csv", "ods"].includes(ext)) return "#16a37a";
-  return "var(--muted)";
-}
-
-function FileTile({ name }: { name: string }) {
-  const color = fileColor(name);
-  return (
-    <span
-      className="grid size-10 shrink-0 place-items-center rounded-lg"
-      style={{ color, background: `color-mix(in srgb, ${color} 14%, transparent)` }}
-    >
-      <IconFile className="size-5" />
-    </span>
-  );
 }
 
 function RowActions({
@@ -202,13 +159,24 @@ function FolderCard({
   item,
   subtitle,
   actions,
+  dropTarget = false,
+  dropActive = false,
 }: {
   item: FolderItem;
   subtitle?: string;
   actions?: ReactNode;
+  /** files dragged onto this card upload into the folder */
+  dropTarget?: boolean;
+  dropActive?: boolean;
 }) {
   return (
-    <li className="group flex items-center gap-2 rounded-xl border bg-page p-3 transition-colors hover:border-accent">
+    <li
+      data-drop-folder={dropTarget ? item.id : undefined}
+      data-drop-name={dropTarget ? item.name : undefined}
+      className={`group flex items-center gap-2 rounded-xl border bg-page p-3 transition-colors hover:border-accent ${
+        dropActive ? "border-primary bg-surface-2 ring-2 ring-primary" : ""
+      }`}
+    >
       <Link href={`/folder/${item.id}`} className="flex min-w-0 flex-1 items-center gap-3">
         <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-surface-2 text-primary">
           <IconFolder className="size-5" />
@@ -284,6 +252,12 @@ export default function Explorer({
   const [query, setQuery] = useState("");
   const [found, setFound] = useState<{ q: string; data: SearchResult } | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  const { enqueue } = useUploads();
+  /** Upload and drop are offered where the Upload button is. */
+  const canUpload = variant === "files" || variant === "home";
+  // Drag-and-drop: null = not dragging; otherwise where a drop would land.
+  const [drop, setDrop] = useState<{ folderId: string | null; name: string } | null>(null);
+  const hereName = folder?.name ?? t.dash.myFiles;
   const [control, setControl] = useState<{ id: string; name: string } | null>(null);
 
   // Dates depend on the viewer's time zone: render them only after hydration.
@@ -370,88 +344,67 @@ export default function Explorer({
     setBusy(false);
   }
 
-  async function upload(event: ChangeEvent<HTMLInputElement>) {
+  function pick(event: ChangeEvent<HTMLInputElement>) {
     const input = event.currentTarget;
-    const file = input.files?.[0];
-    if (!file) return;
-    input.value = ""; // the same file can be picked again right after a failure
-    setError("");
-    // Validate before any network work, so every rejection has a clear reason
-    // (a generic "Upload failed." is what made pptx uploads look mysterious).
-    if (file.size === 0) return setError(t.dash.emptyFile);
-    if (file.size > MAX_UPLOAD_BYTES)
-      return setError(t.dash.tooLarge.replace("{n}", formatSize(MAX_UPLOAD_BYTES)));
-    const name = file.name.trim().replace(/[\/\\]/g, "_");
-    if (!name || name.length > 200) return setError(t.errors.invalidName);
-    const ext = name.includes(".") ? name.split(".").pop()!.toLowerCase() : "";
-    const type = UPLOAD_TYPES[ext];
-    if (!type) return setError(t.dash.badType);
-    const head = new Uint8Array(await file.slice(0, 8192).arrayBuffer());
-    if (!sniffMatches(type.kind, head)) return setError(t.dash.badContent);
-
-    setBusy(true);
-    try {
-      // Upload browser → Supabase Storage directly. The cookie session carries
-      // the same RLS rights the old API route used (it also ran as this user),
-      // and the platform request-body cap (4.5 MB on Vercel) no longer applies.
-      const supabase = browserClient();
-      if (folderId) {
-        const { data: folder } = await supabase
-          .from("folders")
-          .select("id")
-          .eq("id", folderId)
-          .is("deleted_at", null)
-          .maybeSingle();
-        if (!folder) return setError(t.errors.parentNotFound);
-      }
-      const { data: used } = await supabase.rpc("storage_used");
-      if (typeof used === "number" && used + file.size > QUOTA_BYTES)
-        return setError(t.dash.quotaExceeded);
-
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-      if (!user) return setError(t.dash.uploadFailed);
-
-      const id = crypto.randomUUID();
-      const path = `${user.id}/${id}`;
-      const { error: upErr } = await supabase.storage
-        .from("lectures")
-        .upload(path, file, { contentType: type.mime, upsert: false });
-      if (upErr) {
-        console.error("upload: storage", upErr);
-        return setError(
-          isTooLarge(upErr) ? t.dash.tooLarge.replace("{n}", formatSize(MAX_UPLOAD_BYTES)) : t.dash.uploadFailed,
-        );
-      }
-
-      const { error: dbErr } = await supabase.from("files").insert({
-        id,
-        folder_id: folderId,
-        name,
-        storage_path: path,
-        size_bytes: file.size,
-        mime_type: type.mime,
-      });
-      if (dbErr) {
-        // Never leave an orphaned storage object behind a failed row.
-        await supabase.storage.from("lectures").remove([path]);
-        console.error("upload: files row", dbErr);
-        return setError(
-          dbErr.code === "23505"
-            ? t.errors.nameExists
-            : /quota/i.test(dbErr.message ?? "")
-              ? t.dash.quotaExceeded
-              : t.dash.uploadFailed,
-        );
-      }
-      router.refresh();
-    } catch {
-      setError(t.dash.uploadFailed);
-    } finally {
-      setBusy(false);
-    }
+    const picked = Array.from(input.files ?? []);
+    input.value = ""; // the same files can be picked again right away
+    if (picked.length) enqueue(picked, folderId);
   }
+
+  // Page-wide drag-and-drop. Only drags that carry files react (not text or
+  // links dragged inside the page). `dragover` fires continuously while a
+  // drag hovers, so the overlay hides itself shortly after the last one:
+  // simpler and more reliable across browsers than counting enter/leave.
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const hasFiles = (e: DragEvent) => !!e.dataTransfer && Array.from(e.dataTransfer.types).includes("Files");
+    const targetOf = (e: DragEvent) => {
+      const card = e.target instanceof Element ? e.target.closest<HTMLElement>("[data-drop-folder]") : null;
+      return card ? { folderId: card.dataset.dropFolder ?? null, name: card.dataset.dropName ?? "" } : { folderId, name: hereName };
+    };
+    const onOver = (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault(); // allow dropping (and never let the browser open the file instead)
+      if (!canUpload) {
+        e.dataTransfer!.dropEffect = "none";
+        return;
+      }
+      e.dataTransfer!.dropEffect = "copy";
+      const next = targetOf(e);
+      setDrop((cur) => (cur && cur.folderId === next.folderId && cur.name === next.name ? cur : next));
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => setDrop(null), 250);
+    };
+    const onDrop = (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      if (timer) clearTimeout(timer);
+      setDrop(null);
+      if (!canUpload || !e.dataTransfer) return;
+      // Read the DataTransfer now: it is emptied once this handler returns.
+      const files: File[] = [];
+      const dirs: string[] = [];
+      const items = Array.from(e.dataTransfer.items ?? []).filter((i) => i.kind === "file");
+      if (items.length) {
+        for (const it of items) {
+          const entry = typeof it.webkitGetAsEntry === "function" ? it.webkitGetAsEntry() : null;
+          const f = it.getAsFile();
+          if (entry?.isDirectory) dirs.push(entry.name);
+          else if (f) files.push(f);
+        }
+      } else {
+        files.push(...Array.from(e.dataTransfer.files));
+      }
+      enqueue(files, targetOf(e).folderId, dirs);
+    };
+    document.addEventListener("dragover", onOver);
+    document.addEventListener("drop", onDrop);
+    return () => {
+      if (timer) clearTimeout(timer);
+      document.removeEventListener("dragover", onOver);
+      document.removeEventListener("drop", onDrop);
+    };
+  }, [canUpload, folderId, hereName, enqueue]);
 
   async function rename(kind: "folder" | "file", item: FolderItem | FileItem) {
     const name = window.prompt(t.dash.renamePrompt, item.name);
@@ -581,14 +534,22 @@ export default function Explorer({
             )}
             <button
               type="button"
-              disabled={busy}
               onClick={() => fileInput.current?.click()}
               className="btn btn-primary h-11 flex-1 sm:flex-none"
             >
               <IconUpload className="size-4" />
-              {busy ? t.dash.uploading : t.dash.upload}
+              {t.dash.upload}
             </button>
-            <input ref={fileInput} type="file" className="sr-only" tabIndex={-1} aria-hidden="true" onChange={upload} />
+            <input
+              ref={fileInput}
+              type="file"
+              multiple
+              accept=".pdf,.docx,.pptx,.doc,.ppt,.txt"
+              className="sr-only"
+              tabIndex={-1}
+              aria-hidden="true"
+              onChange={pick}
+            />
           </div>
         </div>
 
@@ -651,7 +612,13 @@ export default function Explorer({
                   <h3 className="font-semibold">{t.dash.folders}</h3>
                   <ul className="grid gap-3 sm:grid-cols-2">
                     {results.folders.map((item) => (
-                      <FolderCard key={item.id} item={item} subtitle={item.path || t.dash.allFiles} />
+                      <FolderCard
+                        key={item.id}
+                        item={item}
+                        subtitle={item.path || t.dash.allFiles}
+                        dropTarget={canUpload}
+                        dropActive={drop?.folderId === item.id}
+                      />
                     ))}
                   </ul>
                 </section>
@@ -684,7 +651,13 @@ export default function Explorer({
               {folders.length ? (
                 <ul className="grid gap-3 sm:grid-cols-2">
                   {folders.map((item) => (
-                    <FolderCard key={item.id} item={item} actions={actionsFor("folder", item)} />
+                    <FolderCard
+                      key={item.id}
+                      item={item}
+                      actions={actionsFor("folder", item)}
+                      dropTarget={canUpload}
+                      dropActive={drop?.folderId === item.id}
+                    />
                   ))}
                 </ul>
               ) : (
@@ -708,6 +681,16 @@ export default function Explorer({
                     />
                   ))}
                 </ul>
+              ) : canUpload ? (
+                <button
+                  type="button"
+                  onClick={() => fileInput.current?.click()}
+                  className="flex w-full flex-col items-center gap-2 rounded-xl border-2 border-dashed p-8 text-center text-sm text-muted transition-colors hover:border-accent hover:text-fg"
+                >
+                  <IconUpload className="size-6" />
+                  <span className="font-medium text-fg">{emptyFiles}</span>
+                  <span>{t.dash.dropEmptyHint}</span>
+                </button>
               ) : (
                 <p className="text-sm text-muted">{emptyFiles}</p>
               )}
@@ -723,6 +706,16 @@ export default function Explorer({
         </>
       )}
       {control && <ControlModal file={control} onClose={() => setControl(null)} />}
+      {drop && (
+        <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-30 bg-primary/5 ring-4 ring-inset ring-primary/60">
+          <div className="absolute inset-x-0 bottom-8 flex justify-center px-4">
+            <p className="flex max-w-full items-center gap-2 truncate rounded-full bg-primary px-5 py-2.5 text-sm font-medium text-primary-fg shadow-xl">
+              <IconUpload className="size-4 shrink-0" />
+              <span className="truncate">{t.dash.dropHint.replace("{name}", drop.name)}</span>
+            </p>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

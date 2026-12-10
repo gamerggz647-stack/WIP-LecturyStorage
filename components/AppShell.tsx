@@ -6,6 +6,7 @@ import { useState, type ReactNode } from "react";
 import { useT } from "@/lib/i18n/client";
 import LangSwitcher from "@/components/LangSwitcher";
 import ThemeToggle from "@/components/ThemeToggle";
+import { UploadProvider } from "@/components/Uploads";
 import {
   IconCap,
   IconClock,
@@ -59,6 +60,7 @@ export default function AppShell({
   const initial = (email.trim()[0] ?? "?").toUpperCase();
 
   return (
+    <UploadProvider>
     <div className="flex min-h-screen">
       {open && (
         <button
@@ -142,5 +144,6 @@ export default function AppShell({
         <main className="mx-auto w-full max-w-5xl space-y-8 p-4 sm:p-8">{children}</main>
       </div>
     </div>
+    </UploadProvider>
   );
 }
