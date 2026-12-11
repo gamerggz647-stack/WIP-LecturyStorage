@@ -2,16 +2,32 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { RealtimeChannel } from "@supabase/supabase-js";
-import { realtime, EVENT, type Msg } from "@/lib/supabase/realtime";
+import { realtime, EVENT, type Caps, type Msg } from "@/lib/supabase/realtime";
+import { applyInk, createInkState, drawInk, undoInk, type InkState } from "@/lib/annotate";
 import { useT } from "@/lib/i18n/client";
+import { usePageSave, useWakeLock } from "@/lib/display";
+import { gotoPage } from "@/lib/remote";
 
 // Legacy build: also runs on older classroom browsers.
 type PdfModule = typeof import("pdfjs-dist/legacy/build/pdf.mjs");
 type Pdf = Awaited<ReturnType<PdfModule["getDocument"]>["promise"]>;
 type Task = ReturnType<Awaited<ReturnType<Pdf["getPage"]>>["render"]>;
-type Stroke = { tool: "hl" | "pen"; pts: [number, number][] };
+/** A loaded document, as the phone remote needs it for its slide strip too. */
+export type PdfDoc = Pdf;
 
-export type DisplayInfo = { channelKey: string; page: number; url: string; name: string };
+/** `sessionId`: lets the display remember the slide itself (see lib/display.ts). */
+export type DisplayInfo = { channelKey: string; page: number; url: string; name: string; sessionId?: string };
+
+/** Everything this renderer can draw; the phone shows these tools only. */
+const CAPS: Caps = {
+  pointer: true,
+  draw: true,
+  blank: true,
+  tools: ["hl", "pen", "rect", "spot"],
+  undo: true,
+  colors: true,
+  goto: true,
+};
 
 function toggleFullscreen() {
   if (document.fullscreenElement) void document.exitFullscreen();
@@ -20,18 +36,23 @@ function toggleFullscreen() {
 
 export default function PdfDisplay({ info }: { info: DisplayInfo }) {
   const t = useT();
+  useWakeLock();
   const pageCanvas = useRef<HTMLCanvasElement>(null);
   const ink = useRef<HTMLCanvasElement>(null);
   const dot = useRef<HTMLDivElement>(null);
   const pdf = useRef<Pdf | null>(null);
   const channel = useRef<RealtimeChannel | null>(null);
   const subscribed = useRef(false);
-  const strokes = useRef<Stroke[]>([]);
+  // One list of marks per page: turning a page hides the previous page's ink
+  // and brings it back unchanged. Coordinates are slide fractions, so the
+  // same marks are redrawn at any canvas size.
+  const inkState = useRef<InkState>(createInkState());
   const renderTask = useRef<Task | null>(null);
   const pagesRef = useRef(0);
   const latest = useRef({ page: info.page, pages: 0, blank: false, ratio: 16 / 9 });
 
   const [page, setPage] = useState(info.page);
+  const pageRef = useRef(info.page); // the page Realtime messages apply to
   const [pages, setPages] = useState(0);
   const [blank, setBlank] = useState(false);
   const [ended, setEnded] = useState(false);
@@ -43,17 +64,7 @@ export default function PdfDisplay({ info }: { info: DisplayInfo }) {
     const c = ink.current;
     const g = c?.getContext("2d");
     if (!c || !g) return;
-    g.clearRect(0, 0, c.width, c.height);
-    g.lineCap = "round";
-    g.lineJoin = "round";
-    for (const s of strokes.current) {
-      g.beginPath();
-      s.pts.forEach(([x, y], i) => (i ? g.lineTo(x * c.width, y * c.height) : g.moveTo(x * c.width, y * c.height)));
-      if (s.pts.length === 1) g.lineTo(s.pts[0][0] * c.width + 0.01, s.pts[0][1] * c.height);
-      g.strokeStyle = s.tool === "hl" ? "rgba(255, 214, 0, 0.42)" : "#e5484d";
-      g.lineWidth = s.tool === "hl" ? c.width * 0.03 : Math.max(3, c.width * 0.005);
-      g.stroke(); // one path per stroke: no alpha build-up inside a highlight
-    }
+    drawInk(g, c.width, c.height, inkState.current, pageRef.current);
   }, []);
 
   const sendState = useCallback(() => {
@@ -65,7 +76,7 @@ export default function PdfDisplay({ info }: { info: DisplayInfo }) {
       pages: s.pages,
       ratio: s.ratio,
       blank: s.blank,
-      caps: { pointer: true, draw: true, blank: true },
+      caps: CAPS,
     };
     void channel.current?.send({ type: "broadcast", event: EVENT, payload });
   }, []);
@@ -136,6 +147,12 @@ export default function PdfDisplay({ info }: { info: DisplayInfo }) {
         case "nav":
           setPage((p) => Math.min(Math.max(1, p + m.d), pagesRef.current || p));
           break;
+        case "goto": {
+          // A tile of the phone's slide strip. Checked like any other message.
+          const n = gotoPage(m.page, pagesRef.current);
+          if (n !== null) setPage(n);
+          break;
+        }
         case "blank":
           setBlank(m.on);
           break;
@@ -150,16 +167,11 @@ export default function PdfDisplay({ info }: { info: DisplayInfo }) {
           }
           break;
         }
-        case "draw": {
-          const list = strokes.current;
-          if (m.start || !list.length) list.push({ tool: m.tool, pts: [[m.x, m.y]] });
-          else list[list.length - 1].pts.push([m.x, m.y]);
-          redraw();
-          break;
-        }
+        case "draw":
+        case "shape":
+        case "undo":
         case "clear":
-          strokes.current = [];
-          redraw();
+          if (applyInk(inkState.current, m, pageRef.current)) redraw();
           break;
         case "end":
           setEnded(true);
@@ -167,8 +179,11 @@ export default function PdfDisplay({ info }: { info: DisplayInfo }) {
       }
     }).subscribe((status) => {
       if (status === "SUBSCRIBED") {
+        // First contact, or the channel came back after a drop: the remote
+        // gets the current slide again.
         subscribed.current = true;
         sendState();
+        redraw(); // first subscription, or the channel came back after a drop
       }
     });
     return () => {
@@ -180,14 +195,18 @@ export default function PdfDisplay({ info }: { info: DisplayInfo }) {
   // Keep the controller in sync
   useEffect(() => {
     pagesRef.current = pages;
+    pageRef.current = page;
     latest.current = { page, pages, blank, ratio: box.ratio };
     sendState();
   }, [page, pages, blank, box.ratio, sendState]);
 
-  // New page -> fresh ink
+  // Remembered for the next presentation, also when the phone is not connected.
+  usePageSave(info.sessionId, page);
+
+  // New page -> that page's own ink
   useEffect(() => {
-    strokes.current = [];
-  }, [page]);
+    redraw();
+  }, [page, redraw]);
 
   // Physical clickers send PageUp/PageDown or arrow keys
   useEffect(() => {
@@ -219,6 +238,10 @@ export default function PdfDisplay({ info }: { info: DisplayInfo }) {
         case ".":
           setBlank((v) => !v);
           break;
+        case "z":
+          // Same as Undo on the phone: remove the newest mark on this page.
+          if (undoInk(inkState.current, pageRef.current)) redraw();
+          break;
         case "f":
           toggleFullscreen();
           break;
@@ -226,7 +249,7 @@ export default function PdfDisplay({ info }: { info: DisplayInfo }) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [redraw]);
 
   // Render the current page, fitted to the window
   useEffect(() => {
@@ -255,6 +278,9 @@ export default function PdfDisplay({ info }: { info: DisplayInfo }) {
         const c = pageCanvas.current;
         const k = ink.current;
         if (!c || !k) return;
+        // Sizing a canvas clears it, so the ink of this page is drawn again
+        // right after: that is what keeps the marks through resizes and
+        // re-renders.
         c.width = k.width = Math.floor(vp.width);
         c.height = k.height = Math.floor(vp.height);
         setBox({ w: vp.width / dpr, h: vp.height / dpr, ratio: base.width / base.height });

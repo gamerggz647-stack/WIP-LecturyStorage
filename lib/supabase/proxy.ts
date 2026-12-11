@@ -68,7 +68,9 @@ export async function updateSession(request: NextRequest) {
   const isApi = path.startsWith("/api/");
   const isChoice = path === "/session-choice";
   const isRoleChoice = path === "/choose-role";
-  const isDisplay = path === "/display";
+  // /display is NOT public: a Big Screen shows one account's files, so a
+  // signed-out or timed-out screen takes the same /login redirect as any
+  // other page below.
 
   // Signed out
   if (!user) {
@@ -100,7 +102,7 @@ export async function updateSession(request: NextRequest) {
     if (last && now - last > minutes * 60_000) {
       await supabase.auth.signOut({ scope: "local" }); // this device only; setAll() clears the auth cookies on `response`
       if (isPublic && !isLogin) {
-        // /display and the public API need no session: carry on signed out instead of bouncing to /login
+        // Only the public QR API endpoints (see isPublic) continue signed out.
         clearIdle(response);
         return response;
       }
@@ -134,7 +136,7 @@ export async function updateSession(request: NextRequest) {
   // Device role: ask once per device (after authentication), and keep
   // Big Screens on /display instead of the file browser.
   const role = request.cookies.get(ROLE_COOKIE)?.value;
-  if (!isApi && !isLogin && !isChoice && !isRoleChoice && !isDisplay) {
+  if (!isApi && !isLogin && !isChoice && !isRoleChoice && path !== "/display") {
     if (!isRole(role)) {
       const url = request.nextUrl.clone();
       url.pathname = "/choose-role";

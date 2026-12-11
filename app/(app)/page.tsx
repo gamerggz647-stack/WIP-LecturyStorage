@@ -1,10 +1,11 @@
 import { Suspense } from "react";
+import PageSkeleton from "@/components/Skeleton";
 import Explorer from "@/components/Explorer";
 import { loadHome } from "@/lib/data";
 
 export default function Home() {
   return (
-    <Suspense fallback={<p className="text-sm text-muted">…</p>}>
+    <Suspense fallback={<PageSkeleton />}>
       <Content />
     </Suspense>
   );

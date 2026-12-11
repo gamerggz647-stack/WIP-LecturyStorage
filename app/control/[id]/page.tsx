@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import ControlPanel from "@/components/ControlPanel";
+import { RemoteSkeleton } from "@/components/Skeleton";
 import { createClient } from "@/lib/supabase/server";
 import { getT } from "@/lib/i18n/server";
 
@@ -8,7 +9,7 @@ export const metadata = { title: "Control" };
 
 export default function ControlPage({ params }: { params: Promise<{ id: string }> }) {
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<RemoteSkeleton />}>
       <Content params={params} />
     </Suspense>
   );

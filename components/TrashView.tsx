@@ -5,6 +5,7 @@ import { useMemo, useState, useSyncExternalStore } from "react";
 import { emptyTrash, purgeItem, restoreItem } from "@/app/login/actions";
 import type { TrashFile, TrashFolder } from "@/lib/data";
 import { useLang, useT } from "@/lib/i18n/client";
+import { toast } from "@/components/Toasts";
 import { IconFile, IconFolder, IconRestore, IconTrash } from "@/components/Icons";
 
 const subscribeNoop = () => () => {};
@@ -63,7 +64,6 @@ export default function TrashView({ folders, files }: { folders: TrashFolder[]; 
   const t = useT();
   const lang = useLang();
   const router = useRouter();
-  const [error, setError] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
   const hydrated = useSyncExternalStore(subscribeNoop, () => true, () => false);
   const fmt = useMemo(() => {
@@ -80,14 +80,15 @@ export default function TrashView({ folders, files }: { folders: TrashFolder[]; 
   };
 
   // One operation at a time: every button is disabled while something runs.
+  // A refusal is said on screen (the list may be longer than the screen).
   async function act(id: string, op: () => Promise<{ error?: string }>) {
     setBusyId(id);
     try {
       const r = await op();
-      setError(r.error ?? "");
-      if (!r.error) router.refresh();
+      if (r.error) toast((d) => r.error ?? d.errors.generic);
+      else router.refresh();
     } catch {
-      setError(t.errors.generic);
+      toast((d) => d.common.network);
     } finally {
       setBusyId(null);
     }
@@ -122,11 +123,6 @@ export default function TrashView({ folders, files }: { folders: TrashFolder[]; 
           </button>
         )}
       </section>
-      {error && (
-        <p role="alert" className="text-sm text-danger">
-          {error}
-        </p>
-      )}
       {empty ? (
         <p className="text-sm text-muted">{t.dash.emptyTrash}</p>
       ) : (

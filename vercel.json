@@ -3,6 +3,8 @@
   "regions": ["fra1"],
   "crons": [{ "path": "/api/cron/maintenance", "schedule": "17 22 * * *" }],
   "functions": {
-    "app/api/cron/maintenance/route.ts": { "maxDuration": 60 }
+    "app/api/cron/maintenance/route.ts": { "maxDuration": 60 },
+    "app/api/convert/route.ts": { "maxDuration": 60 },
+    "app/api/import/route.ts": { "maxDuration": 60 }
   }
 }

@@ -15,12 +15,19 @@ import {
 } from "react";
 import { createFolder, deleteItem, getDownloadUrl, renameItem, toggleStar } from "@/app/login/actions";
 import { searchItems, type SearchResult } from "@/app/actions/search";
+import { showMore } from "@/app/actions/list";
 import type { FileItem, FolderItem, Stats } from "@/lib/data";
 import { formatSize } from "@/lib/format";
-import FileTile from "@/components/FileTile";
-import { useUploads } from "@/components/Uploads";
+import { convertibleExt, MAX_UPLOAD_BYTES } from "@/lib/limits";
+import { MAX_LINK_LENGTH, type ManualProvider } from "@/lib/import/providers";
+import { MAX_PAGE_LIMIT } from "@/lib/paging";
+import FileThumb from "@/components/FileThumb";
+import { ListSkeleton, RowSkeleton } from "@/components/Skeleton";
+import { toast } from "@/components/Toasts";
+import { useConvertChoice, useUploads } from "@/components/Uploads";
 import ControlModal from "@/components/ControlModal";
 import { useLang, useT } from "@/lib/i18n/client";
+import type { Dict } from "@/lib/i18n/dictionaries";
 import {
   IconChevronRight,
   IconCloud,
@@ -28,6 +35,7 @@ import {
   IconFolder,
   IconPencil,
   IconPlus,
+  IconRestore,
   IconSearch,
   IconStar,
   IconTrash,
@@ -45,15 +53,146 @@ type Props = {
   files: FileItem[];
   crumbs?: { id: string; name: string }[];
   stats?: Stats;
-  /** more files exist than were loaded; `moreHref` loads the next page */
+  /** more files exist than were loaded ("Show more" reads them in place) */
   hasMore?: boolean;
-  moreHref?: string;
 };
 
 const subscribeNoop = () => () => {};
 
+/** A chain link: "Paste a link" in the toolbar. */
+function IconLink({ className }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="1em"
+      height="1em"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.75}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7" />
+      <path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7" />
+    </svg>
+  );
+}
+
+/** What to tell the user when a service cannot be fetched from a link. */
+const MANUAL_TEXT: Record<ManualProvider, "manualCanva" | "manualCanvas" | "manualGoogle" | "manualFolder"> = {
+  canva: "manualCanva",
+  canvas: "manualCanvas",
+  "google-other": "manualGoogle",
+  "google-folder": "manualFolder",
+};
+
+/** Asks the server to copy the document behind `url` into the library. */
+async function requestImport(url: string, folderId: string | null, t: Dict): Promise<{ ok: true; name: string } | { ok: false; error: string }> {
+  const link = t.importLink;
+  try {
+    const res = await fetch("/api/import", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url, folderId }),
+    });
+    const d = await res.json().catch(() => ({}));
+    if (res.ok && typeof d.name === "string") return { ok: true, name: d.name };
+    const error: Record<string, string> = {
+      manual_download: link[MANUAL_TEXT[d.provider as ManualProvider] ?? "unsupported"],
+      not_a_link: link.notALink,
+      https_only: link.httpsOnly,
+      unsupported: link.unsupported,
+      private_link: link.privateLink,
+      not_found: link.notFound,
+      folder_not_found: t.errors.parentNotFound,
+      blocked: link.blocked,
+      too_large: link.tooLarge.replace("{n}", formatSize(MAX_UPLOAD_BYTES)),
+      timeout: link.timeout,
+      too_many_redirects: link.tooManyRedirects,
+      // A web page, a picture, an archive that is not a Word or PowerPoint document.
+      not_a_document: link.wrongType,
+      quota_exceeded: link.quotaExceeded,
+      rate_limited: link.tooMany,
+      // storage failure, unreachable provider, malformed redirect…
+      failed: link.failed,
+    };
+    return { ok: false, error: typeof d.error === "string" && Object.hasOwn(error, d.error) ? error[d.error] : link.failed };
+  } catch {
+    return { ok: false, error: t.common.network };
+  }
+}
+
 /** Presentable on a Big Screen today: PDF and PPTX. */
 const PRESENTABLE_RE = /\.(pdf|pptx)$/i;
+
+/** What a list row says about the PDF of an Office document. */
+type PdfState = "ready" | "running" | "failed" | "trashed" | "none";
+
+/** null: not a document the server converts (a PDF, a TXT file, …). */
+function pdfState(item: FileItem): PdfState | null {
+  if (!convertibleExt(item.name)) return null;
+  if (item.pdf) return "ready";
+  if (item.pdf_trashed) return "trashed";
+  if (item.convert_status === "pending") return item.convert_stale ? "failed" : "running";
+  if (item.convert_status === "failed") return "failed";
+  return "none";
+}
+
+/**
+ * The file "Present" opens: the PDF made from the document when there is
+ * one (pen and highlighter work on it), else the document itself when the
+ * Big Screen can show it.
+ */
+function presentTarget(item: FileItem): { id: string; name: string } | null {
+  if (item.pdf) return item.pdf;
+  return PRESENTABLE_RE.test(item.name) ? item : null;
+}
+
+/**
+ * The PDF whose first page is the picture of this row: the one "Present"
+ * opens. null for a file without one (it shows the file-type tile instead).
+ */
+function thumbId(item: { id: string; name: string; pdf?: { id: string } }): string | null {
+  if (item.pdf) return item.pdf.id;
+  return /\.pdf$/i.test(item.name) ? item.id : null;
+}
+
+/** Asks the server to make the PDF of `fileId`; returns the text to show, "" when the PDF exists. */
+async function requestConvert(fileId: string, t: Dict): Promise<string> {
+  try {
+    const res = await fetch("/api/convert", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ fileId }),
+    });
+    const d = await res.json().catch(() => ({}));
+    if (res.ok) return "";
+    switch (d.error) {
+      case "in_progress":
+        return ""; // another request is making it; the list follows its progress
+      case "in_trash":
+        return t.dash.convertInTrash;
+      case "too_large":
+        return t.dash.convertTooLarge.replace("{n}", formatSize(MAX_UPLOAD_BYTES));
+      case "timeout":
+        return t.dash.convertTimeout;
+      case "rate_limited":
+        return t.dash.convertTooMany;
+      case "quota_exceeded":
+        return t.dash.quotaExceeded;
+      case "unsupported":
+        return t.dash.convertUnsupported;
+      default:
+        // not configured, database update pending, service unreachable, failed…
+        return t.dash.convertUnavailable;
+    }
+  } catch {
+    return t.common.network;
+  }
+}
 
 /** Seconds from now until `ts` (negative = past). Relative dates are rendered after hydration only. */
 function secondsFromNow(ts: number) {
@@ -199,6 +338,7 @@ function FileRow({
   size,
   onOpen,
   actions,
+  note,
 }: {
   item: FileItem;
   meta: string;
@@ -207,14 +347,17 @@ function FileRow({
   size?: string;
   onOpen: () => void;
   actions?: ReactNode;
+  /** line under the size and date: the state of this document's PDF */
+  note?: ReactNode;
 }) {
   return (
     <li className="group flex items-center gap-3 px-4 py-3 transition-colors hover:bg-surface">
       <button type="button" onClick={onOpen} className="flex min-w-0 flex-1 items-center gap-3 text-left">
-        <FileTile name={item.name} />
+        <FileThumb fileId={thumbId(item)} name={item.name} />
         <span className="min-w-0">
           <span className="block truncate font-medium">{item.name}</span>
           <span className="block truncate text-xs text-muted">{meta}</span>
+          {note}
         </span>
       </button>
       {location !== undefined && locationHref && (
@@ -241,7 +384,6 @@ export default function Explorer({
   crumbs,
   stats,
   hasMore = false,
-  moreHref,
 }: Props) {
   const t = useT();
   const lang = useLang();
@@ -250,15 +392,37 @@ export default function Explorer({
   const [busy, setBusy] = useState(false);
   const [adding, setAdding] = useState(false);
   const [query, setQuery] = useState("");
-  const [found, setFound] = useState<{ q: string; data: SearchResult } | null>(null);
+  const [found, setFound] = useState<{ q: string; data: SearchResult; failed?: boolean } | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const { enqueue } = useUploads();
+  const { enabled: convertEnabled, wanted: convertWanted, setWanted: setConvertWanted } = useConvertChoice();
   /** Upload and drop are offered where the Upload button is. */
   const canUpload = variant === "files" || variant === "home";
   // Drag-and-drop: null = not dragging; otherwise where a drop would land.
   const [drop, setDrop] = useState<{ folderId: string | null; name: string } | null>(null);
   const hereName = folder?.name ?? t.dash.myFiles;
   const [control, setControl] = useState<{ id: string; name: string } | null>(null);
+  /** id of the document whose PDF this tab is creating right now */
+  const [converting, setConverting] = useState<string | null>(null);
+  // "Paste a link": its form under the toolbar, and what the last import said.
+  const [linking, setLinking] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [linkError, setLinkError] = useState("");
+  const [imported, setImported] = useState("");
+  // "Show more": the rows after the first page, appended where they are read.
+  /** Which list the extra rows belong to (`variant:folder`), so another list starts without them. */
+  const [more, setMore] = useState<{ list: string; files: FileItem[]; hasMore: boolean } | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const listKey = `${variant}:${folderId ?? ""}`;
+
+  // A conversion started elsewhere (another tab, the phone, before a reload)
+  // ends in the database: reload the list while a row says its PDF is running.
+  const pdfRunning = files.some((f) => pdfState(f) === "running");
+  useEffect(() => {
+    if (!pdfRunning) return;
+    const id = setInterval(() => router.refresh(), 4000);
+    return () => clearInterval(id);
+  }, [pdfRunning, router]);
 
   // Dates depend on the viewer's time zone: render them only after hydration.
   const hydrated = useSyncExternalStore(subscribeNoop, () => true, () => false);
@@ -317,12 +481,16 @@ export default function Explorer({
     let cancelled = false;
     const timer = setTimeout(async () => {
       let data: SearchResult;
+      let failed = false;
       try {
         data = await searchItems(q);
       } catch {
+        // "No results" would be a wrong answer to a server that could not be reached.
         data = { folders: [], files: [] };
+        failed = true;
+        if (!cancelled) toast((d) => d.common.network);
       }
-      if (!cancelled) setFound({ q, data });
+      if (!cancelled) setFound({ q, data, failed });
     }, 250);
     return () => {
       cancelled = true;
@@ -349,6 +517,36 @@ export default function Explorer({
     const picked = Array.from(input.files ?? []);
     input.value = ""; // the same files can be picked again right away
     if (picked.length) enqueue(picked, folderId);
+  }
+
+  function toggleLink() {
+    setLinking((v) => !v);
+    setAdding(false);
+    setLinkError("");
+    setImported("");
+  }
+
+  /** Copies the document behind the pasted link into the folder that is open. */
+  async function importLink(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const url = String(new FormData(form).get("url") ?? "").trim();
+    if (!url || importing) return;
+    setImporting(true);
+    setLinkError("");
+    setImported("");
+    const result = await requestImport(url, folderId, t);
+    if (result.ok) {
+      form.reset();
+      setLinking(false);
+      setImported(result.name);
+      // The list is read from the database again, like after an upload.
+      router.refresh();
+    } else {
+      // The form stays open with the link in it, so it can be corrected.
+      setLinkError(result.error);
+    }
+    setImporting(false);
   }
 
   // Page-wide drag-and-drop. Only drags that carry files react (not text or
@@ -406,34 +604,102 @@ export default function Explorer({
     };
   }, [canUpload, folderId, hereName, enqueue]);
 
+  /** Runs a change to a file or folder: a refusal is said on screen, a change reloads the list. */
+  async function act(action: () => Promise<{ error?: string }>) {
+    try {
+      const result = await action();
+      if (result.error) toast((d) => result.error ?? d.errors.generic);
+      else router.refresh();
+    } catch {
+      toast((d) => d.common.network);
+    }
+  }
+
   async function rename(kind: "folder" | "file", item: FolderItem | FileItem) {
     const name = window.prompt(t.dash.renamePrompt, item.name);
     if (name === null) return;
-    const result = await renameItem(kind, item.id, name);
-    setError(result.error ?? "");
-    if (!result.error) router.refresh();
+    await act(() => renameItem(kind, item.id, name));
   }
 
   async function remove(kind: "folder" | "file", item: FolderItem | FileItem) {
     if (!window.confirm(t.dash.trashConfirm.replace("{name}", item.name))) return;
-    const result = await deleteItem(kind, item.id);
-    setError(result.error ?? "");
-    if (!result.error) router.refresh();
+    await act(() => deleteItem(kind, item.id));
   }
 
   async function download(file: { id: string }) {
-    const result = await getDownloadUrl(file.id);
-    if (result.url) window.location.assign(result.url);
-    else setError(result.error ?? t.errors.downloadFailed);
+    try {
+      const result = await getDownloadUrl(file.id);
+      if (result.url) window.location.assign(result.url);
+      else toast((d) => result.error ?? d.errors.downloadFailed);
+    } catch {
+      toast((d) => d.common.network);
+    }
   }
 
   async function star(kind: "folder" | "file", item: { id: string; starred?: boolean }) {
-    const result = await toggleStar(kind, item.id, !item.starred);
-    setError(result.error ?? "");
-    if (!result.error) router.refresh();
+    await act(() => toggleStar(kind, item.id, !item.starred));
+  }
+
+  /** Makes the PDF of a document from its row; the list then reloads and shows the result. */
+  async function convert(item: FileItem) {
+    if (converting) return;
+    setConverting(item.id);
+    const failure = await requestConvert(item.id, t);
+    setConverting(null);
+    // The outcome is read from the database: refresh after a failure too, so
+    // the row offers "Try again".
+    router.refresh();
+    if (failure) toast(() => failure);
+  }
+
+  /** "Show more": reads the rows after the ones on screen and appends them. The page is not left. */
+  async function loadMore() {
+    if (loadingMore) return;
+    setLoadingMore(true);
+    try {
+      const next = await showMore(variant === "starred" ? "starred" : "files", folderId, files.length + extraFiles.length);
+      setMore({ list: listKey, files: [...extraFiles, ...next.files], hasMore: next.hasMore });
+    } catch {
+      toast((d) => d.common.network);
+    } finally {
+      setLoadingMore(false);
+    }
+  }
+
+  /** The line under a document's name: how its PDF is doing, and how to get one. */
+  function pdfNote(item: FileItem) {
+    const state = pdfState(item);
+    if (!state) return undefined;
+    if (state === "ready") return <p className="mt-0.5 text-xs text-success">{t.dash.convertDone}</p>;
+    if (state === "running" || converting === item.id) {
+      return (
+        <p className="mt-0.5 flex items-center gap-1.5 text-xs text-muted">
+          <IconRestore className="size-3 animate-spin" aria-hidden="true" />
+          {t.dash.converting}
+        </p>
+      );
+    }
+    if (state === "trashed") return <p className="mt-0.5 text-xs text-muted">{t.dash.convertInTrash}</p>;
+    // Without the conversion service there is nothing to offer.
+    if (!convertEnabled) return null;
+    return (
+      <p className="mt-0.5 text-xs">
+        {state === "failed" && <span className="text-danger">{t.dash.convertFailed} </span>}
+        <button
+          type="button"
+          onClick={() => convert(item)}
+          disabled={!!converting}
+          className="font-medium text-primary underline-offset-2 hover:underline disabled:opacity-55"
+        >
+          {state === "failed" ? t.dash.retryConvert : t.dash.convertNow}
+        </button>
+      </p>
+    );
   }
 
   function actionsFor(kind: "folder" | "file", item: FolderItem | FileItem) {
+    // A document with a PDF opens the PDF: pen and highlighter work on it.
+    const target = "size_bytes" in item ? presentTarget(item) : null;
     return (
       <RowActions
         onRename={() => rename(kind, item)}
@@ -444,16 +710,19 @@ export default function Explorer({
         deleteLabel={t.dash.delete}
         starLabel={item.starred ? t.dash.unstar : t.dash.star}
         controlLabel={t.control.open}
-        onControl={
-          kind === "file" && PRESENTABLE_RE.test(item.name)
-            ? () => setControl({ id: item.id, name: item.name })
-            : undefined
-        }
+        onControl={target ? () => setControl(target) : undefined}
       />
     );
   }
 
-  const results = found && found.q === q ? found.data : null;
+  const results = found && found.q === q ? found : null;
+  // Rows of "Show more" belong to one list: another folder or view starts without them.
+  const own = more?.list === listKey ? more : null;
+  const firstIds = new Set(files.map((f) => f.id));
+  // A file added meanwhile moves the rows apart: one that reached the first page is not shown twice.
+  const extraFiles = (own?.files ?? []).filter((f) => !firstIds.has(f.id));
+  // A list ends at MAX_PAGE_LIMIT rows, as the paging of the pages does (lib/paging.ts).
+  const canLoadMore = (own ? own.hasMore : hasMore) && files.length + extraFiles.length < MAX_PAGE_LIMIT;
   const showToolbar = variant === "files" || variant === "home";
   const showFolders = variant === "files" || variant === "starred";
   const pageTitle =
@@ -524,7 +793,10 @@ export default function Explorer({
               <button
                 type="button"
                 disabled={busy}
-                onClick={() => setAdding((v) => !v)}
+                onClick={() => {
+                  setAdding((v) => !v);
+                  setLinking(false);
+                }}
                 aria-expanded={adding}
                 className="btn btn-secondary h-11 flex-1 sm:flex-none"
               >
@@ -552,6 +824,74 @@ export default function Explorer({
             />
           </div>
         </div>
+
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-muted">
+          {convertEnabled === true && (
+            <label className="flex items-start gap-2.5">
+              <input
+                type="checkbox"
+                checked={convertWanted}
+                onChange={(e) => setConvertWanted(e.target.checked)}
+                className="mt-0.5 size-4 shrink-0 accent-primary"
+              />
+              <span>{t.dash.convertToggle}</span>
+            </label>
+          )}
+          <button
+            type="button"
+            onClick={toggleLink}
+            aria-expanded={linking}
+            aria-controls="paste-link"
+            className="inline-flex items-center gap-1.5 font-medium text-primary underline-offset-2 hover:underline"
+          >
+            <IconLink className="size-4" />
+            {t.importLink.action}
+          </button>
+        </div>
+        {imported && !linking && (
+          <p role="status" className="text-sm text-success">
+            {t.importLink.done.replace("{name}", imported)}
+          </p>
+        )}
+        {linking && (
+          <form
+            id="paste-link"
+            onSubmit={importLink}
+            noValidate
+            className="space-y-2"
+            onKeyDown={(e) => e.key === "Escape" && !importing && setLinking(false)}
+          >
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <input
+                name="url"
+                type="url"
+                inputMode="url"
+                autoComplete="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                autoFocus
+                maxLength={MAX_LINK_LENGTH}
+                placeholder={t.importLink.field}
+                aria-label={t.importLink.field}
+                className="input min-w-0 flex-1"
+              />
+              <div className="flex gap-2">
+                <button disabled={importing} className="btn btn-primary h-11 flex-1 whitespace-nowrap sm:flex-none">
+                  {importing ? t.importLink.working : t.importLink.submit}
+                </button>
+                <button type="button" disabled={importing} onClick={() => setLinking(false)} className="btn btn-ghost h-11 flex-1 sm:flex-none">
+                  {t.dash.cancel}
+                </button>
+              </div>
+            </div>
+            <p className="text-xs text-muted">{t.importLink.hint}</p>
+            {linkError && (
+              <p role="alert" className="text-sm text-danger">
+                {linkError}
+              </p>
+            )}
+          </form>
+        )}
 
         {adding && (
           <form onSubmit={addFolder} className="flex gap-2" onKeyDown={(e) => e.key === "Escape" && setAdding(false)}>
@@ -600,18 +940,16 @@ export default function Explorer({
       {q ? (
         <div className="space-y-8" aria-live="polite">
           {!results ? (
-            <p role="status" className="text-sm text-muted">
-              {t.common.loading}
-            </p>
-          ) : results.folders.length === 0 && results.files.length === 0 ? (
+            <ListSkeleton rows={4} />
+          ) : results.failed ? null : results.data.folders.length === 0 && results.data.files.length === 0 ? (
             <p className="text-sm text-muted">{t.dash.noResults}</p>
           ) : (
             <>
-              {results.folders.length > 0 && (
+              {results.data.folders.length > 0 && (
                 <section className="space-y-3">
                   <h3 className="font-semibold">{t.dash.folders}</h3>
                   <ul className="grid gap-3 sm:grid-cols-2">
-                    {results.folders.map((item) => (
+                    {results.data.folders.map((item) => (
                       <FolderCard
                         key={item.id}
                         item={item}
@@ -623,11 +961,11 @@ export default function Explorer({
                   </ul>
                 </section>
               )}
-              {results.files.length > 0 && (
+              {results.data.files.length > 0 && (
                 <section className="space-y-3">
                   <h3 className="font-semibold">{t.dash.files}</h3>
                   <ul className="divide-y overflow-hidden rounded-xl border">
-                    {results.files.map((item) => (
+                    {results.data.files.map((item) => (
                       <FileRow
                         key={item.id}
                         item={item}
@@ -671,15 +1009,17 @@ export default function Explorer({
               {variant !== "recent" && <h3 className="font-semibold">{t.dash.files}</h3>}
               {files.length ? (
                 <ul className="divide-y overflow-hidden rounded-xl border">
-                  {files.map((item) => (
+                  {[...files, ...extraFiles].map((item) => (
                     <FileRow
                       key={item.id}
                       item={item}
                       {...(item.location !== undefined ? crossProps(item) : { meta: metaFor(item) })}
+                      note={pdfNote(item)}
                       onOpen={() => download(item)}
                       actions={actionsFor("file", item)}
                     />
                   ))}
+                  {loadingMore && [0, 1, 2].map((i) => <RowSkeleton key={`more-${i}`} />)}
                 </ul>
               ) : canUpload ? (
                 <button
@@ -694,11 +1034,11 @@ export default function Explorer({
               ) : (
                 <p className="text-sm text-muted">{emptyFiles}</p>
               )}
-              {hasMore && moreHref && files.length > 0 && (
+              {canLoadMore && files.length > 0 && (
                 <div className="flex justify-center">
-                  <Link href={moreHref} scroll={false} className="btn btn-secondary">
-                    {t.dash.showMore}
-                  </Link>
+                  <button type="button" onClick={loadMore} disabled={loadingMore} className="btn btn-secondary">
+                    {loadingMore ? t.common.loading : t.dash.showMore}
+                  </button>
                 </div>
               )}
             </section>

@@ -1,13 +1,14 @@
 import { Suspense } from "react";
 import LangSwitcher from "@/components/LangSwitcher";
 import ThemeToggle from "@/components/ThemeToggle";
+import { ChoiceSkeleton } from "@/components/Skeleton";
 import { getT } from "@/lib/i18n/server";
 import { TIMEOUT_OPTIONS } from "@/lib/session-policy";
 import { setSessionPolicy } from "./actions";
 
 export default function SessionChoicePage() {
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<ChoiceSkeleton />}>
       <Content />
     </Suspense>
   );

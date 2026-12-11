@@ -31,16 +31,24 @@ export default function QrApprove() {
 
   return (
     <main className="mx-auto flex min-h-screen w-full max-w-md flex-col justify-center space-y-4 p-6">
-      <div className="fixed right-4 top-4">
+      <div className="fixed right-4 top-4 flex items-center gap-2">
         <LangSwitcher />
       </div>
       <h1 className="text-2xl font-semibold">{t.qr.approveTitle}</h1>
-      <p className="text-sm text-neutral-600">{t.qr.approveWarning}</p>
-      <button onClick={approve} disabled={!id || busy} className="rounded-lg bg-black px-4 py-2 text-white disabled:opacity-50">
+      <p className="text-sm text-muted">{t.qr.approveWarning}</p>
+      <button onClick={approve} disabled={!id || busy} className="btn btn-primary self-start px-4">
         {busy ? t.qr.approving : t.qr.approve}
       </button>
-      {!id && <p role="alert" className="text-sm text-red-600">{t.qr.missingId}</p>}
-      {message && <p role="status" className="text-sm">{message}</p>}
+      {!id && (
+        <p role="alert" className="text-sm text-danger">
+          {t.qr.missingId}
+        </p>
+      )}
+      {message && (
+        <p role="status" className="text-sm">
+          {message}
+        </p>
+      )}
     </main>
   );
 }

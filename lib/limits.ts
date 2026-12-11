@@ -40,6 +40,34 @@ export const UPLOAD_TYPES: Record<string, { mime: string; kind: UploadKind }> = 
 };
 
 /**
+ * Office documents the server can convert into a PDF for presenting
+ * (app/api/convert; needs the Gotenberg service, see docs/configuration.md).
+ * Keyed by file extension, value = the MIME type of the source document.
+ */
+export const CONVERTIBLE_MIME: Record<string, string> = {
+  pptx: UPLOAD_TYPES.pptx.mime,
+  ppt: UPLOAD_TYPES.ppt.mime,
+  docx: UPLOAD_TYPES.docx.mime,
+  doc: UPLOAD_TYPES.doc.mime,
+};
+
+/** The extension of `name` when it names a convertible document, otherwise null. */
+export function convertibleExt(name: string): string | null {
+  const ext = name.includes(".") ? name.split(".").pop()!.toLowerCase() : "";
+  return Object.prototype.hasOwnProperty.call(CONVERTIBLE_MIME, ext) ? ext : null;
+}
+
+/** A Storage error that means the bucket's file size limit was hit. */
+export function isTooLarge(e: { status?: number; statusCode?: string; code?: string; error?: string; message?: string }): boolean {
+  return (
+    e.status === 413 ||
+    e.statusCode === "413" ||
+    e.code === "EntityTooLarge" ||
+    /maximum allowed size|too large/i.test(`${e.error ?? ""} ${e.message ?? ""}`)
+  );
+}
+
+/**
  * Magic-byte check on the file's first 8 KB — the same rules the old upload
  * API route enforced, so a renamed .exe cannot become a "lecture.pdf".
  */

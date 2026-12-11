@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { randomBytes, randomInt } from "crypto";
 import { createClient } from "@/lib/supabase/server";
+import { isUuid } from "@/lib/ids";
+import { lastPageOf } from "@/lib/control-session";
 
 const PRESENTABLE = new Set([
   "application/pdf",
@@ -14,9 +16,10 @@ export async function POST(req: Request) {
   } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
 
-  const { fileId, deviceId } = await req.json().catch(() => ({}));
-  if (typeof fileId !== "string" || typeof deviceId !== "string")
-    return NextResponse.json({ error: "bad request" }, { status: 400 });
+  // `resume` true: continue from the slide the last presentation of this file stopped at.
+  const { fileId, deviceId, resume } = await req.json().catch(() => ({}));
+  // Malformed ids never reach the database.
+  if (!isUuid(fileId) || !isUuid(deviceId)) return NextResponse.json({ error: "bad request" }, { status: 400 });
 
   // RLS: only the owner's files are visible here.
   const { data: file } = await supabase
@@ -50,6 +53,10 @@ export async function POST(req: Request) {
     .eq("device_id", deviceId)
     .eq("status", "active");
 
+  // Where to start: the first slide, or (resume) the one the last presentation
+  // stopped at. The display limits the number to the file once it has opened it.
+  const page = resume === true ? await lastPageOf(supabase, fileId) : 1;
+
   // `code` is a legacy NOT NULL UNIQUE column left over from the removed
   // 6-digit join flow. Nothing reads it anymore; it is still filled (random,
   // retried on collision) only so inserts keep satisfying the old schema.
@@ -67,13 +74,13 @@ export async function POST(req: Request) {
         device_id: deviceId,
         code,
         channel_key: randomBytes(16).toString("hex"),
-        current_page: 1,
+        current_page: page,
         status: "active",
         expires_at: new Date(Date.now() + 4 * 60 * 60 * 1000).toISOString(), // matches the 4 h signed file URL
       })
-      .select("id")
+      .select("id,current_page")
       .single();
-    if (!error) return NextResponse.json(data);
+    if (!error) return NextResponse.json({ id: data.id, page: data.current_page });
     if (error.code !== "23505") {
       // e.g. "Could not find the 'channel_key' column" — the session table
       // does not match what the app writes. sql/005 repairs it.

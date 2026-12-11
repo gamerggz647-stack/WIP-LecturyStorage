@@ -2,33 +2,27 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { RealtimeChannel } from "@supabase/supabase-js";
-import { realtime, EVENT, type Msg } from "@/lib/supabase/realtime";
+import { realtime, EVENT, type Caps, type Msg } from "@/lib/supabase/realtime";
 import { useT } from "@/lib/i18n/client";
 import { loadPptx, type Pptx } from "@/lib/pptx";
+import { usePageSave, useWakeLock } from "@/lib/display";
+import { gotoPage } from "@/lib/remote";
+import PptxSlide from "@/components/PptxSlide";
 
-type DisplayInfo = { channelKey: string; page: number; url: string; name: string };
+/** `sessionId`: lets the display remember the slide itself (see lib/display.ts). */
+type DisplayInfo = { channelKey: string; page: number; url: string; name: string; sessionId?: string };
 
 /** Slide remote: navigation, blank screen, fullscreen. No pointer/drawing. */
-const CAPS = { pointer: false, draw: false, blank: true };
-const EMU_PER_PT = 12700;
-const TEXT_INSET = 91440; // PowerPoint's default text inset (EMU)
+const CAPS: Caps = { pointer: false, draw: false, blank: true, goto: true };
 
 function toggleFullscreen() {
   if (document.fullscreenElement) void document.exitFullscreen();
   else void document.documentElement.requestFullscreen?.().catch(() => {});
 }
 
-/** Default text color: contrast against the slide background. */
-function textColor(background: string | undefined): string {
-  if (!background) return "#000";
-  const r = parseInt(background.slice(1, 3), 16);
-  const g = parseInt(background.slice(3, 5), 16);
-  const b = parseInt(background.slice(5, 7), 16);
-  return (0.299 * r + 0.587 * g + 0.114 * b) / 255 < 0.55 ? "#fff" : "#000";
-}
-
 export default function PptxDisplay({ info }: { info: DisplayInfo }) {
   const t = useT();
+  useWakeLock();
   const [deck, setDeck] = useState<Pptx | null>(null);
   const [slide, setSlide] = useState(info.page);
   const [blank, setBlank] = useState(false);
@@ -92,6 +86,12 @@ export default function PptxDisplay({ info }: { info: DisplayInfo }) {
         case "nav":
           setSlide((p) => Math.min(Math.max(1, p + m.d), slidesRef.current || p));
           break;
+        case "goto": {
+          // A tile of the phone's slide strip. Checked like any other message.
+          const n = gotoPage(m.page, slidesRef.current);
+          if (n !== null) setSlide(n);
+          break;
+        }
         case "blank":
           setBlank(m.on);
           break;
@@ -101,6 +101,8 @@ export default function PptxDisplay({ info }: { info: DisplayInfo }) {
       }
     }).subscribe((status) => {
       if (status === "SUBSCRIBED") {
+        // First contact, or the channel came back after a drop: the remote
+        // gets the current slide again.
         subscribed.current = true;
         sendState();
       }
@@ -118,6 +120,9 @@ export default function PptxDisplay({ info }: { info: DisplayInfo }) {
     latest.current = { page: slide, pages: deck.slides.length, ratio: deck.width / deck.height, blank };
     sendState();
   }, [slide, deck, blank, sendState]);
+
+  // Remembered for the next presentation, also when the phone is not connected.
+  usePageSave(info.sessionId, slide);
 
   // Physical clickers send PageUp/PageDown or arrow keys
   useEffect(() => {
@@ -171,7 +176,6 @@ export default function PptxDisplay({ info }: { info: DisplayInfo }) {
 
   const s = Math.min(win.w / deck.width, win.h / deck.height);
   const current = deck.slides[slide - 1];
-  const fg = textColor(current?.background);
 
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center overflow-hidden bg-black text-white">
@@ -179,65 +183,7 @@ export default function PptxDisplay({ info }: { info: DisplayInfo }) {
         className="relative overflow-hidden"
         style={{ width: deck.width * s, height: deck.height * s, background: current?.background ?? "#fff" }}
       >
-        {current?.images.map((img, i) => (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            key={i}
-            src={img.url}
-            alt=""
-            draggable={false}
-            style={{ position: "absolute", left: img.x * s, top: img.y * s, width: img.w * s, height: img.h * s }}
-          />
-        ))}
-
-        {current?.shapes.map((sh, i) => (
-          <div
-            key={i}
-            style={{
-              position: "absolute",
-              left: sh.x * s,
-              top: sh.y * s,
-              width: sh.w * s,
-              height: sh.h * s,
-              background: sh.fill,
-              borderRadius: sh.oval ? "50%" : sh.round ? 0.15 * Math.min(sh.w, sh.h) * s : undefined,
-              overflow: "hidden",
-              display: "flex",
-              flexDirection: "column",
-              justifyContent: sh.center ? "center" : "flex-start",
-              padding: `${(TEXT_INSET / 2) * s}px ${TEXT_INSET * s}px`,
-              color: fg,
-              fontFamily: "Calibri, Arial, sans-serif",
-            }}
-          >
-            {sh.paras.map((p, pi) => (
-              <p
-                key={pi}
-                style={{
-                  margin: 0,
-                  textAlign: p.align ?? "left",
-                  fontSize: 18 * EMU_PER_PT * s,
-                  lineHeight: 1.2,
-                }}
-              >
-                {p.runs.map((r, ri) => (
-                  <span
-                    key={ri}
-                    style={{
-                      fontSize: (r.size ?? 18) * EMU_PER_PT * s,
-                      fontWeight: r.bold ? 700 : undefined,
-                      fontStyle: r.italic ? "italic" : undefined,
-                      color: r.color,
-                      whiteSpace: "pre-wrap",
-                    }}
-                  >
-                    {r.text}
-                  </span>
-                ))}
-              </p>
-            ))}
-          </div>
-        ))}
+        {current && <PptxSlide slide={current} scale={s} />}
 
         {blank && <div className="absolute inset-0 z-10 bg-black" />}
         {ended && (

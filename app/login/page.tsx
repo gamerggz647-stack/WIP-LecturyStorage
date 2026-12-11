@@ -5,6 +5,7 @@ import LangSwitcher from "@/components/LangSwitcher";
 import ThemeToggle from "@/components/ThemeToggle";
 import PasswordField from "@/components/PasswordField";
 import EduIllustration from "@/components/EduIllustration";
+import { LoginSkeleton } from "@/components/Skeleton";
 import { IconBook, IconMail } from "@/components/Icons";
 import { getT } from "@/lib/i18n/server";
 
@@ -13,7 +14,7 @@ const first = (v?: string | string[]) => (Array.isArray(v) ? v[0] : v);
 
 export default function LoginPage({ searchParams }: { searchParams: SP }) {
   return (
-    <Suspense fallback={<main className="grid min-h-screen place-items-center p-6 text-muted">…</main>}>
+    <Suspense fallback={<LoginSkeleton />}>
       <LoginContent searchParams={searchParams} />
     </Suspense>
   );

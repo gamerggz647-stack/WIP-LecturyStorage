@@ -33,18 +33,20 @@ export default function BigScreen({ role }: { role: "control" | "screen" | null 
   const [session, setSession] = useState<Session | null>(null);
   const [ended, setEnded] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  // Whether the last request failed; the words for it are looked up when it is shown,
+  // so they follow a change of language.
+  const [failed, setFailed] = useState(false);
   const sessionRef = useRef<Session | null>(null);
   const registered = useRef(false);
 
   async function becomeScreen() {
     setBusy(true);
-    setError("");
+    setFailed(false);
     try {
       await switchRole("screen");
       setScreen(true);
     } catch {
-      setError(t.control.failed);
+      setFailed(true);
     } finally {
       setBusy(false);
     }
@@ -68,9 +70,9 @@ export default function BigScreen({ role }: { role: "control" | "screen" | null 
       });
       const d = await res.json().catch(() => ({}));
       if (res.ok && d.device) setDevice(d.device);
-      else setError(t.control.failed);
+      else setFailed(true);
     } catch {
-      setError(t.control.failed);
+      setFailed(true);
     }
   }
 
@@ -96,10 +98,10 @@ export default function BigScreen({ role }: { role: "control" | "screen" | null 
           if (res.ok && d.device) {
             registered.current = true;
             setDevice(d.device);
-            setError("");
+            setFailed(false);
           } else if (!registered.current) {
             // e.g. the devices table migration has not been applied yet
-            setError(t.control.failed);
+            setFailed(true);
           }
         }
         const res = await fetch("/api/control/assigned", {
@@ -108,7 +110,7 @@ export default function BigScreen({ role }: { role: "control" | "screen" | null 
           body: JSON.stringify({ clientId, have: sessionRef.current?.id ?? null }),
         });
         if (res.ok) {
-          setError("");
+          setFailed(false);
           const d = await res.json().catch(() => ({}));
           const s = (d.session ?? null) as Polled | null;
           const prev = sessionRef.current;
@@ -130,7 +132,7 @@ export default function BigScreen({ role }: { role: "control" | "screen" | null 
         } else if (res.status >= 500) {
           // e.g. the signed file URL could not be created — say so instead of
           // silently staying on the waiting screen forever.
-          setError(t.control.failed);
+          setFailed(true);
         }
       } catch {
         /* transient network error — the next tick retries */
@@ -152,9 +154,10 @@ export default function BigScreen({ role }: { role: "control" | "screen" | null 
     };
   }, [screen]);
 
-  // Presenting: hand over to the format renderer.
+  // Presenting: hand over to the format renderer. The session id lets the
+  // display remember the slide itself (lib/display.ts).
   if (session) {
-    const info = { channelKey: session.channelKey, page: session.page, url: session.url, name: session.name };
+    const info = { channelKey: session.channelKey, page: session.page, url: session.url, name: session.name, sessionId: session.id };
     if (session.mime === PDF_MIME) return <PdfDisplay key={session.id} info={info} />;
     if (session.mime === PPTX_MIME) return <PptxDisplay key={session.id} info={info} />;
     return (
@@ -176,9 +179,9 @@ export default function BigScreen({ role }: { role: "control" | "screen" | null 
             <IconMonitor className="mx-auto size-10 text-primary" />
             <h1 className="text-2xl font-semibold">{t.screen.setup}</h1>
             <p className="text-sm text-muted">{t.screen.setupHint}</p>
-            {error && (
+            {failed && (
               <p role="alert" className="text-sm text-danger">
-                {error}
+                {t.control.failed}
               </p>
             )}
             <button type="button" onClick={becomeScreen} disabled={busy} className="btn btn-primary h-11 w-full">
@@ -204,9 +207,9 @@ export default function BigScreen({ role }: { role: "control" | "screen" | null 
             <p className="text-xs text-success">● {t.devices.online}</p>
             <p className="text-sm text-muted">{ended ? t.screen.ended : t.screen.waiting}</p>
             <p className="text-sm text-muted">{t.screen.waitingHint}</p>
-            {error && (
+            {failed && (
               <p role="alert" className="text-sm text-danger">
-                {error}
+                {t.control.failed}
               </p>
             )}
             <button type="button" onClick={exit} className="btn btn-secondary">

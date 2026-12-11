@@ -1,5 +1,13 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { isUuid } from "@/lib/ids";
+
+/**
+ * Upper bound for a stored slide position. The renderers clamp the page to
+ * the document anyway (lib/pptx.ts stops at 500 slides); this only keeps a
+ * nonsense number out of the row a later session resumes from.
+ */
+const MAX_PAGE = 10_000;
 
 export async function POST(req: Request) {
   const supabase = await createClient();
@@ -9,10 +17,11 @@ export async function POST(req: Request) {
   if (!user) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
 
   const { sessionId, page, end } = await req.json().catch(() => ({}));
-  if (typeof sessionId !== "string") return NextResponse.json({ error: "bad request" }, { status: 400 });
+  // Malformed ids never reach the database.
+  if (!isUuid(sessionId)) return NextResponse.json({ error: "bad request" }, { status: 400 });
 
   const patch: Record<string, unknown> = {};
-  if (Number.isInteger(page) && page >= 1) patch.current_page = page;
+  if (Number.isInteger(page) && page >= 1) patch.current_page = Math.min(page, MAX_PAGE);
   if (end === true) patch.status = "ended";
   if (!Object.keys(patch).length) return NextResponse.json({ error: "nothing to update" }, { status: 400 });
 

@@ -10,8 +10,3 @@ export function pageLimit(raw: string | string[] | undefined): number {
   const rounded = Math.floor(n / PAGE_SIZE) * PAGE_SIZE;
   return Math.min(MAX_PAGE_LIMIT, Math.max(PAGE_SIZE, rounded));
 }
-
-/** Link for the next page, or undefined once the cap is reached. */
-export function moreHref(path: string, limit: number): string | undefined {
-  return limit < MAX_PAGE_LIMIT ? `${path}?n=${limit + PAGE_SIZE}` : undefined;
-}

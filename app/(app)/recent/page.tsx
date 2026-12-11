@@ -1,10 +1,11 @@
 import { Suspense } from "react";
+import PageSkeleton from "@/components/Skeleton";
 import Explorer from "@/components/Explorer";
 import { loadRecent } from "@/lib/data";
 
 export default function Recent() {
   return (
-    <Suspense fallback={<p className="text-sm text-muted">…</p>}>
+    <Suspense fallback={<PageSkeleton />}>
       <Content />
     </Suspense>
   );

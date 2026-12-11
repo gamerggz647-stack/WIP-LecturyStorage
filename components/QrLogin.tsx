@@ -43,6 +43,8 @@ export default function QrLogin() {
     // handler resumes it. A forgotten background tab must neither poll nor
     // keep minting new QR rows.
     let paused: (() => void) | null = null;
+    // Codes in a row that the server called expired long before their time.
+    let hasty = 0;
 
     const clearTimers = () => {
       if (timer) clearTimeout(timer);
@@ -95,7 +97,8 @@ export default function QrLogin() {
       setQr(current);
 
       // auto-refresh when this QR expires (deferred while the tab is hidden)
-      expiresAt = Date.now() + QR_TTL_MS;
+      const bornAt = Date.now();
+      expiresAt = bornAt + QR_TTL_MS;
       expiryTimer = setTimeout(() => {
         if (my === gen) run(() => void start());
       }, QR_TTL_MS);
@@ -132,11 +135,26 @@ export default function QrLogin() {
         }
         setError(""); // a transient error has recovered
         if (result.status === "ok") {
+          // The sign-in cookies arrived with this very answer, so the app is
+          // loaded anew from the first page.
+          // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- A full page load is intended here.
           window.location.assign("/");
           return;
         }
-        if (result.status === "pending") return again(2000);
-        run(() => void start()); // expired / used / invalid on the server
+        if (result.status === "pending") {
+          hasty = 0;
+          return again(2000);
+        }
+        // expired / used / invalid. A code the server calls expired long before
+        // its time (clocks that disagree, a database default that is missing)
+        // must not lead to new codes being made without pause.
+        if (Date.now() - bornAt < QR_TTL_MS / 2) {
+          hasty += 1;
+          setError("check");
+          return again(Math.min(30_000, 3000 * hasty));
+        }
+        hasty = 0; // the code had its full time
+        run(() => void start());
       };
 
       void poll();

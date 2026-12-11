@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useT } from "@/lib/i18n/client";
 import { IconMonitor } from "@/components/Icons";
+import { RowSkeleton } from "@/components/Skeleton";
 
 type DeviceRow = { id: string; name: string; role: string; online: boolean; presenting: boolean };
 
@@ -19,6 +20,28 @@ export default function ControlModal({
   const [devices, setDevices] = useState<DeviceRow[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState("");
+  /** The slide the last presentation of this file stopped at; null = none to offer. */
+  const [last, setLast] = useState<number | null>(null);
+  /** Start at that slide (the default) or at the first one. */
+  const [resume, setResume] = useState(true);
+
+  // Where the last presentation stopped: asked once, for the "continue from" choice.
+  useEffect(() => {
+    let stopped = false;
+    (async () => {
+      try {
+        const res = await fetch(`/api/control/last?file=${file.id}`, { cache: "no-store" });
+        const d: unknown = await res.json().catch(() => null);
+        const page = d && typeof d === "object" ? (d as { page?: unknown }).page : null;
+        if (!stopped && res.ok && typeof page === "number") setLast(page);
+      } catch {
+        /* not known: the presentation then starts at the first slide */
+      }
+    })();
+    return () => {
+      stopped = true;
+    };
+  }, [file.id]);
 
   // Screens come and go: refresh the list while the picker is open.
   useEffect(() => {
@@ -57,7 +80,7 @@ export default function ControlModal({
       const res = await fetch("/api/control/create", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ fileId: file.id, deviceId: device.id }),
+        body: JSON.stringify({ fileId: file.id, deviceId: device.id, resume: last !== null && resume }),
       });
       const d = await res.json().catch(() => ({}));
       if (res.ok && d.id) router.push(`/control/${d.id}`);
@@ -88,10 +111,27 @@ export default function ControlModal({
           <p className="truncate text-sm text-muted">{file.name}</p>
         </div>
 
+        {last !== null && (
+          <label className="flex items-start gap-3 rounded-xl bg-surface p-3 text-sm">
+            <input
+              type="checkbox"
+              checked={resume}
+              onChange={(e) => setResume(e.target.checked)}
+              className="mt-0.5 size-4 accent-primary"
+            />
+            <span>
+              <span className="block font-medium">{t.devices.lastSlide.replace("{n}", String(last))}</span>
+              <span className="block text-muted">{t.devices.resumeHint}</span>
+            </span>
+          </label>
+        )}
+
         {devices === null ? (
-          <p role="status" className="text-sm text-muted">
-            {t.common.loading}
-          </p>
+          <ul aria-hidden="true" className="space-y-2">
+            <RowSkeleton />
+            <RowSkeleton />
+            <RowSkeleton />
+          </ul>
         ) : devices.length === 0 ? (
           <div className="rounded-xl bg-surface p-4 text-sm text-muted">
             <p>{t.devices.none}</p>

@@ -1,13 +1,14 @@
 import { Suspense } from "react";
+import PageSkeleton from "@/components/Skeleton";
 import Explorer from "@/components/Explorer";
 import { loadStarred } from "@/lib/data";
-import { moreHref, pageLimit } from "@/lib/paging";
+import { pageLimit } from "@/lib/paging";
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
 export default function Starred({ searchParams }: { searchParams: SearchParams }) {
   return (
-    <Suspense fallback={<p className="text-sm text-muted">…</p>}>
+    <Suspense fallback={<PageSkeleton />}>
       <Content searchParams={searchParams} />
     </Suspense>
   );
@@ -23,7 +24,6 @@ async function Content({ searchParams }: { searchParams: SearchParams }) {
       folders={folders}
       files={files}
       hasMore={hasMore}
-      moreHref={moreHref("/starred", limit)}
     />
   );
 }

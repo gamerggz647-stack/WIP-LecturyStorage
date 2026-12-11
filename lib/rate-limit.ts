@@ -12,10 +12,18 @@ import { admin } from "@/lib/supabase/admin";
  * All limits in one place. Generous on purpose: on a campus NAT many users
  * share one public IP. Keyed per IP only — keying /qr/status by QR id would
  * let anyone bypass the limit with fresh random ids.
+ *
+ * The two signed-in routes are keyed by user id instead (`convert:<uid>`):
+ * a class behind one NAT may convert a whole folder at once, and one
+ * account must not be able to spend everyone's budget.
  */
 export const LIMITS = {
   qrCreate: { max: 30, windowSeconds: 60 },
   qrStatus: { max: 600, windowSeconds: 60 },
+  /** Each conversion is CPU time on the Gotenberg service. */
+  convert: { max: 30, windowSeconds: 300 },
+  /** Each import makes the server download a file from the internet. */
+  import: { max: 30, windowSeconds: 300 },
 } as const;
 
 /** Client IP as reported by the platform (Vercel sets x-real-ip). */

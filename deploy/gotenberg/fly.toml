@@ -1,0 +1,53 @@
+# Example Fly.io configuration for the Gotenberg service.
+#
+# This is a template: nothing was deployed, no app was created and no name was
+# registered while it was written. Copy it to the directory you deploy from,
+# change what is marked CHANGEME, then:
+#
+#   fly launch --no-deploy      # creates the app; do NOT let it generate a new fly.toml
+#   fly secrets set API_ENABLE_BASIC_AUTH=true \
+#     GOTENBERG_API_BASIC_AUTH_USERNAME=CHANGEME \
+#     GOTENBERG_API_BASIC_AUTH_PASSWORD=CHANGEME
+#   fly deploy
+#   fly status                  # shows the address, e.g. https://<app>.fly.dev
+#
+# The address is the app's GOTENBERG_URL; the username and password build its
+# GOTENBERG_AUTH (see docs/configuration.md).
+
+# CHANGEME: must be unique across all of Fly.io.
+app = "lecture-storage-gotenberg"
+
+# Keep the service near the web app: vercel.json pins the app to fra1 (Frankfurt).
+primary_region = "fra"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  # Gotenberg's port inside the container (its default).
+  API_PORT = "3000"
+
+  # Gotenberg gives up on a conversion after 30 s by default. The app waits up
+  # to 50 s for one, so the service has to wait longer than the app:
+  # a slow deck must fail in the app (which tells the user), not inside the service.
+  API_TIMEOUT = "60s"
+
+[http_service]
+  internal_port = 3000
+  force_https = true
+  # Stop the machine when idle, start it on the first request (the first
+  # conversion after an idle period then takes some seconds longer).
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+
+  # Each conversion runs a LibreOffice process. These limits queue requests
+  # instead of letting them pile up on a small machine.
+  [http_service.concurrency]
+    type = "requests"
+    soft_limit = 10
+    hard_limit = 20
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "1gb"

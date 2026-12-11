@@ -2,11 +2,13 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState, type ReactNode } from "react";
+import { Suspense, useState, type ReactNode } from "react";
 import { useT } from "@/lib/i18n/client";
+import { InstallPrompt } from "@/components/Pwa";
 import LangSwitcher from "@/components/LangSwitcher";
 import ThemeToggle from "@/components/ThemeToggle";
 import { UploadProvider } from "@/components/Uploads";
+import { ToastHost } from "@/components/Toasts";
 import {
   IconCap,
   IconClock,
@@ -31,12 +33,21 @@ function activeKey(path: string): Key {
   return "home";
 }
 
+/** The signed-in user's picture and name while they are being read. */
+const accountPlaceholder = (
+  <div aria-hidden="true" className="flex animate-pulse items-center gap-3">
+    <span className="size-9 shrink-0 rounded-full bg-surface-2" />
+    <span className="h-3 w-32 rounded bg-surface-2" />
+  </div>
+);
+
 export default function AppShell({
-  email,
+  account,
   logout,
   children,
 }: {
-  email: string;
+  /** The signed-in user's picture and e-mail (a server component, read in the background). */
+  account: ReactNode;
   logout: () => Promise<void>;
   children: ReactNode;
 }) {
@@ -56,8 +67,6 @@ export default function AppShell({
     { key: "starred", href: "/starred", label: t.nav.starred, icon: <IconStar className="size-5" /> },
     { key: "trash", href: "/trash", label: t.nav.trash, icon: <IconTrash className="size-5" /> },
   ];
-
-  const initial = (email.trim()[0] ?? "?").toUpperCase();
 
   return (
     <UploadProvider>
@@ -106,13 +115,9 @@ export default function AppShell({
           ))}
         </nav>
 
-        <div className="flex items-center gap-3 border-t px-2 pt-4">
-          <span className="grid size-9 shrink-0 place-items-center rounded-full bg-surface-2 text-sm font-semibold text-primary">
-            {initial}
-          </span>
-          <span className="min-w-0 truncate text-sm" title={email}>
-            {email}
-          </span>
+        <InstallPrompt />
+        <div className="border-t px-2 pt-4">
+          <Suspense fallback={accountPlaceholder}>{account}</Suspense>
         </div>
       </aside>
 
@@ -143,6 +148,7 @@ export default function AppShell({
         </header>
         <main className="mx-auto w-full max-w-5xl space-y-8 p-4 sm:p-8">{children}</main>
       </div>
+      <ToastHost />
     </div>
     </UploadProvider>
   );
