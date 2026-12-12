@@ -4,12 +4,14 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { switchRole } from "@/app/actions/role";
 import { getClientId, defaultDeviceName } from "@/lib/device";
+import { useFullscreen } from "@/lib/display";
 import { useT } from "@/lib/i18n/client";
 import LangSwitcher from "@/components/LangSwitcher";
 import ThemeToggle from "@/components/ThemeToggle";
 import PdfDisplay from "@/components/PdfDisplay";
 import PptxDisplay from "@/components/PptxDisplay";
-import { IconMonitor, IconPencil } from "@/components/Icons";
+import { LogoMark, Wordmark } from "@/components/Logo";
+import { IconExpand, IconPencil, IconShrink } from "@/components/Icons";
 
 export const PPTX_MIME =
   "application/vnd.openxmlformats-officedocument.presentationml.presentation";
@@ -28,6 +30,8 @@ type Device = { id: string; name: string };
 export default function BigScreen({ role }: { role: "control" | "screen" | null }) {
   const t = useT();
   const router = useRouter();
+  // F11 is handled here, for the waiting screen and for every presentation (lib/display.ts).
+  const fullscreen = useFullscreen({ key: true });
   const [screen, setScreen] = useState(role === "screen"); // acting as a Big Screen
   const [device, setDevice] = useState<Device | null>(null);
   const [session, setSession] = useState<Session | null>(null);
@@ -169,53 +173,81 @@ export default function BigScreen({ role }: { role: "control" | "screen" | null 
 
   return (
     <main className="grid min-h-dvh place-items-center p-6">
+      <div className="fixed left-4 top-4 flex items-center gap-2.5">
+        <LogoMark className="size-7" />
+        <Wordmark />
+      </div>
       <div className="fixed right-4 top-4 flex items-center gap-2">
         <LangSwitcher />
         <ThemeToggle />
       </div>
-      <div className="w-full max-w-md space-y-5 text-center">
+      <div className="w-full max-w-md">
         {!screen ? (
-          <>
-            <IconMonitor className="mx-auto size-10 text-primary" />
-            <h1 className="text-2xl font-semibold">{t.screen.setup}</h1>
-            <p className="text-sm text-muted">{t.screen.setupHint}</p>
+          <section className="space-y-5">
+            <p className="eyebrow">{t.screen.title}</p>
+            <h1 className="page-title">{t.screen.setup}</h1>
+            <p className="text-muted">{t.screen.setupHint}</p>
             {failed && (
               <p role="alert" className="text-sm text-danger">
                 {t.control.failed}
               </p>
             )}
-            <button type="button" onClick={becomeScreen} disabled={busy} className="btn btn-primary h-11 w-full">
+            <button type="button" onClick={becomeScreen} disabled={busy} className="btn btn-primary w-full">
               {busy ? t.common.loading : t.screen.setupGo}
             </button>
-          </>
+          </section>
         ) : (
-          <>
-            <h1 className="flex items-center justify-center gap-1.5 text-2xl font-semibold">
-              {device?.name ?? t.screen.title}
-              {device && (
-                <button
-                  type="button"
-                  onClick={rename}
-                  aria-label={t.screen.rename}
-                  title={t.screen.rename}
-                  className="icon-btn"
-                >
-                  <IconPencil className="size-4" />
-                </button>
-              )}
-            </h1>
-            <p className="text-xs text-success">● {t.devices.online}</p>
-            <p className="text-sm text-muted">{ended ? t.screen.ended : t.screen.waiting}</p>
-            <p className="text-sm text-muted">{t.screen.waitingHint}</p>
+          <section className="space-y-6">
+            <div>
+              <p className="eyebrow">{t.screen.title}</p>
+              <h1 className="page-title mt-2 flex items-center gap-1.5">
+                <span className="min-w-0 truncate">{device?.name ?? t.screen.title}</span>
+                {device && (
+                  <button
+                    type="button"
+                    onClick={rename}
+                    aria-label={t.screen.rename}
+                    title={t.screen.rename}
+                    className="icon-btn shrink-0"
+                  >
+                    <IconPencil className="size-4" />
+                  </button>
+                )}
+              </h1>
+              <p className="mt-3 flex items-center gap-2 text-sm text-success">
+                <span aria-hidden="true" className="size-2 rounded-full bg-success" />
+                {t.devices.online}
+              </p>
+            </div>
+
+            <div className="rounded-lg border bg-surface p-4" aria-live="polite">
+              <p className="font-medium">{ended ? t.screen.ended : t.screen.waiting}</p>
+              <p className="mt-1 text-sm text-muted">{t.screen.waitingHint}</p>
+            </div>
+
             {failed && (
               <p role="alert" className="text-sm text-danger">
                 {t.control.failed}
               </p>
             )}
-            <button type="button" onClick={exit} className="btn btn-secondary">
-              {t.screen.exit}
-            </button>
-          </>
+
+            <div className="flex flex-wrap gap-2">
+              {fullscreen.supported && (
+                <button type="button" onClick={fullscreen.toggle} aria-pressed={fullscreen.active} className="btn btn-primary">
+                  {fullscreen.active ? <IconShrink className="size-4" /> : <IconExpand className="size-4" />}
+                  {fullscreen.active ? t.present.exitFullscreen : t.present.fullscreen}
+                  {!fullscreen.active && (
+                    <kbd className="rounded border border-current/40 px-1.5 text-xs font-medium opacity-80">
+                      {t.present.fullscreenKey}
+                    </kbd>
+                  )}
+                </button>
+              )}
+              <button type="button" onClick={exit} className="btn btn-secondary">
+                {t.screen.exit}
+              </button>
+            </div>
+          </section>
         )}
       </div>
     </main>

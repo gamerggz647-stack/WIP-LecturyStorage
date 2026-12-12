@@ -109,3 +109,24 @@ export const IconMonitor = (p: IconProps) => (
 export const IconCheck = (p: IconProps) => (
   <Svg {...p}><path d="M20 6 9 17l-5-5" /></Svg>
 );
+export const IconPalette = (p: IconProps) => (
+  <Svg {...p}><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.8-.8 1.8-1.7 0-.5-.2-.9-.5-1.3-.3-.4-.5-.8-.5-1.3 0-1 .8-1.7 1.8-1.7H17a4 4 0 0 0 4-4c0-4.4-4-8-9-8Z" /><path d="M7.5 11h.01M10.5 7.5h.01M15 7.5h.01" /></Svg>
+);
+export const IconPlay = (p: IconProps) => (
+  <Svg {...p}><path d="M8 5.5v13l11-6.5Z" /></Svg>
+);
+export const IconExpand = (p: IconProps) => (
+  <Svg {...p}><path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M16 21h3a2 2 0 0 0 2-2v-3" /></Svg>
+);
+export const IconShrink = (p: IconProps) => (
+  <Svg {...p}><path d="M3 8h3a2 2 0 0 0 2-2V3M21 8h-3a2 2 0 0 1-2-2V3M3 16h3a2 2 0 0 1 2 2v3M21 16h-3a2 2 0 0 0-2 2v3" /></Svg>
+);
+export const IconChevronLeft = (p: IconProps) => (
+  <Svg {...p}><path d="m15 6-6 6 6 6" /></Svg>
+);
+export const IconMore = (p: IconProps) => (
+  <Svg {...p}><path d="M5 12h.01M12 12h.01M19 12h.01" strokeWidth={2.5} /></Svg>
+);
+export const IconDownload = (p: IconProps) => (
+  <Svg {...p}><path d="M12 4v12" /><path d="m7 11 5 5 5-5" /><path d="M4 18v1a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-1" /></Svg>
+);

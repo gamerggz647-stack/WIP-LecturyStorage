@@ -86,6 +86,13 @@ export async function loadView(folderId: string | null, limit = PAGE_SIZE) {
   return { crumbs, folder, folders, files, hasMore: rows.length > limit };
 }
 
+/** What the storage meter in the menu shows: all bytes in use (trash included, it occupies storage until purged) and the quota. */
+export async function loadStorage() {
+  const supabase = await createClient();
+  const { data } = await supabase.rpc("storage_used");
+  return { bytes: typeof data === "number" ? data : 0, quota: QUOTA_BYTES };
+}
+
 type HomeStatsRow = { lectures: number | string; folders: number | string; starred: number | string };
 
 /** Home dashboard: stats + the most recent lectures across all folders. */

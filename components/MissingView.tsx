@@ -12,8 +12,8 @@ export default async function MissingView({ fill = false }: { fill?: boolean }) 
   return (
     <div className={fill ? "grid min-h-dvh place-items-center p-6" : "py-10"}>
       <div className="mx-auto flex w-full max-w-md flex-col items-center gap-3 text-center">
-        <p className="text-6xl font-semibold tabular-nums text-primary">404</p>
-        <h1 className="text-2xl font-semibold">{t.pages.missing}</h1>
+        <p className="font-serif text-6xl font-semibold tabular-nums text-muted">404</p>
+        <h1 className="page-title">{t.pages.missing}</h1>
         <p className="text-sm leading-relaxed text-muted">{t.pages.missingHint}</p>
         <Link href="/" className="btn btn-primary mt-2">
           {t.pages.home}

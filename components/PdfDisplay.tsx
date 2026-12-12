@@ -5,7 +5,8 @@ import type { RealtimeChannel } from "@supabase/supabase-js";
 import { realtime, EVENT, type Caps, type Msg } from "@/lib/supabase/realtime";
 import { applyInk, createInkState, drawInk, undoInk, type InkState } from "@/lib/annotate";
 import { useT } from "@/lib/i18n/client";
-import { usePageSave, useWakeLock } from "@/lib/display";
+import { toggleFullscreen, usePageSave, useWakeLock } from "@/lib/display";
+import PresentBar from "@/components/PresentBar";
 import { gotoPage } from "@/lib/remote";
 
 // Legacy build: also runs on older classroom browsers.
@@ -28,11 +29,6 @@ const CAPS: Caps = {
   colors: true,
   goto: true,
 };
-
-function toggleFullscreen() {
-  if (document.fullscreenElement) void document.exitFullscreen();
-  else void document.documentElement.requestFullscreen?.().catch(() => {});
-}
 
 export default function PdfDisplay({ info }: { info: DisplayInfo }) {
   const t = useT();
@@ -58,6 +54,8 @@ export default function PdfDisplay({ info }: { info: DisplayInfo }) {
   const [ended, setEnded] = useState(false);
   const [error, setError] = useState("");
   const [win, setWin] = useState({ w: 0, h: 0 });
+  /** One page back (-1) or forward (1), kept inside the document. */
+  const step = useCallback((d: number) => setPage((p) => Math.min(Math.max(1, p + d), pagesRef.current || p)), []);
   const [box, setBox] = useState({ w: 0, h: 0, ratio: 16 / 9 });
 
   const redraw = useCallback(() => {
@@ -329,16 +327,7 @@ export default function PdfDisplay({ info }: { info: DisplayInfo }) {
         <div className="absolute inset-0 z-20 grid place-items-center bg-black text-xl">{t.control.ended}</div>
       )}
 
-      <button
-        type="button"
-        onClick={toggleFullscreen}
-        aria-label="Fullscreen"
-        className="absolute right-3 top-3 z-30 grid size-9 place-items-center rounded-lg bg-white/10 text-white opacity-0 transition-opacity hover:opacity-100 focus-visible:opacity-100"
-      >
-        <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M16 21h3a2 2 0 0 0 2-2v-3" />
-        </svg>
-      </button>
+      <PresentBar page={page} pages={pages} onStep={step} />
     </div>
   );
 }

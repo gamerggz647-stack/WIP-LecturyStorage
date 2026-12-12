@@ -37,10 +37,10 @@ export default function ErrorView({ reset, fill = false }: { reset: () => void; 
   return (
     <div className={fill ? "grid min-h-dvh place-items-center p-6" : "py-10"}>
       <div role="alert" className="mx-auto flex w-full max-w-md flex-col items-center gap-3 text-center">
-        <span className="grid size-14 place-items-center rounded-2xl bg-surface-2 text-primary">
+        <span className="grid size-14 place-items-center rounded-xl bg-surface-2 text-fg">
           <IconAlert className="size-7" />
         </span>
-        <h1 className="text-2xl font-semibold">{t.pages.wrong}</h1>
+        <h1 className="page-title">{t.pages.wrong}</h1>
         <p className="text-sm leading-relaxed text-muted">{t.pages.wrongHint}</p>
         <div className="mt-2 flex gap-3">
           <button type="button" onClick={retry} disabled={retrying} className="btn btn-primary">

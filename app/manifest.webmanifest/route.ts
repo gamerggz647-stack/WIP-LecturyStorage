@@ -17,8 +17,8 @@ export async function GET() {
   const icon = { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png" };
   const manifest: MetadataRoute.Manifest = {
     id: "/",
-    name: "Lecture Storage",
-    short_name: "Lectures",
+    name: "Folium",
+    short_name: "Folium",
     description: t.pwa.description,
     lang,
     dir: "ltr",
@@ -26,10 +26,10 @@ export async function GET() {
     scope: "/",
     display: "standalone",
     orientation: "any",
-    // The colour behind the icon while the installed app opens: the app's dark page colour,
-    // which suits the blue icon in both themes (the theme itself is chosen in the browser).
-    background_color: "#0b1428",
-    theme_color: "#0b1428",
+    // The colour behind the icon while the installed app opens: the Midnight page colour,
+    // (the theme itself is chosen in the app). Replace public/icons when the final logo is ready.
+    background_color: "#101814",
+    theme_color: "#101814",
     categories: ["education", "productivity"],
     icons: [
       icon,

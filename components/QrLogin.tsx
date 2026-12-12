@@ -199,7 +199,7 @@ export default function QrLogin() {
 
   return (
     <div className="space-y-3 text-center">
-      <div style={{ background: "#fff", padding: 16, display: "inline-block", borderRadius: 12, border: "1px solid var(--line)" }}>
+      <div style={{ background: "#fff", padding: 12, display: "inline-block", borderRadius: 8, border: "1px solid var(--line)" }}>
         <QRCodeSVG
           value={`${window.location.origin}/qr/approve?id=${encodeURIComponent(qr.id)}`}
           size={220}

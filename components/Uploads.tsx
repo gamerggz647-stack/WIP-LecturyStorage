@@ -85,6 +85,8 @@ function precheck(file: File): { name: string; error?: ErrKey } {
 type Sent = { ok: true } | { ok: false; canceled: true } | { ok: false; canceled?: false; tooLarge: boolean };
 
 /** Queue state lives outside React (useSyncExternalStore): no refs read during render. */
+const NO_ITEMS: UploadItem[] = [];
+
 class UploadStore {
   private items: UploadItem[] = [];
   private listeners = new Set<() => void>();
@@ -130,7 +132,8 @@ class UploadStore {
     };
   };
   getSnapshot = () => this.items;
-  getServerSnapshot = (): UploadItem[] => [];
+  // Always the same (empty) list: React compares what this returns between renders.
+  getServerSnapshot = (): UploadItem[] => NO_ITEMS;
   getConvertChoice = () => this.choice;
   getServerConvertChoice = (): ConvertChoice => SERVER_CHOICE;
 
@@ -558,7 +561,7 @@ function UploadPanel({ store }: { store: UploadStore }) {
   return (
     <section
       aria-label={t.dash.uploadsTitle}
-      className="fixed inset-x-3 bottom-3 z-30 overflow-hidden rounded-2xl border bg-page shadow-xl sm:inset-x-auto sm:bottom-6 sm:right-6 sm:w-96"
+      className="fixed inset-x-3 bottom-3 z-30 overflow-hidden rounded-xl border bg-page shadow-xl sm:inset-x-auto sm:bottom-6 sm:right-6 sm:w-96"
     >
       <div className="flex items-center gap-1 border-b bg-surface px-4 py-2.5">
         <h2 className="min-w-0 flex-1 truncate text-sm font-semibold" aria-live="polite">
@@ -658,9 +661,9 @@ function UploadRow({
             aria-valuemin={0}
             aria-valuemax={100}
             aria-valuenow={pct}
-            className="mt-1 h-1 overflow-hidden rounded-full bg-surface-2"
+            className="mt-1 h-1 overflow-hidden rounded-sm bg-surface-2"
           >
-            <div className="h-full rounded-full bg-primary transition-[width] duration-200" style={{ width: `${pct}%` }} />
+            <div className="h-full rounded-sm bg-primary transition-[width] duration-200" style={{ width: `${pct}%` }} />
           </div>
         )}
         <p

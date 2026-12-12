@@ -34,7 +34,7 @@ export default function QrApprove() {
       <div className="fixed right-4 top-4 flex items-center gap-2">
         <LangSwitcher />
       </div>
-      <h1 className="text-2xl font-semibold">{t.qr.approveTitle}</h1>
+      <h1 className="page-title">{t.qr.approveTitle}</h1>
       <p className="text-sm text-muted">{t.qr.approveWarning}</p>
       <button onClick={approve} disabled={!id || busy} className="btn btn-primary self-start px-4">
         {busy ? t.qr.approving : t.qr.approve}

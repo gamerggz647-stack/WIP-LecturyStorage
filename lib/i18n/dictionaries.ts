@@ -10,7 +10,9 @@ export function isLang(v: unknown): v is Lang {
 const en = {
   common: { language: "Language", loading: "Loading…", theme: "Switch theme", network: "Could not reach the server. Please try again." },
   login: {
-    title: "Lecture Storage",
+    title: "Folium",
+    tagline: "Your lectures, ready to present.",
+    taglineSub: "Upload once. Open it on the classroom screen and run it from your phone.",
     subtitle: "Sign in to access your lecture materials.",
     email: "Email",
     password: "Password",
@@ -73,7 +75,20 @@ const en = {
     scanHint: "Scan with your phone while signed in to approve this sign-in.",
     tooMany: "Too many attempts. Please wait a moment.",
   },
-  nav: { home: "Home", myFiles: "My files", recent: "Recent", starred: "Starred", trash: "Trash", menu: "Menu", close: "Close" },
+  nav: { home: "Home", myFiles: "My files", recent: "Recent", starred: "Starred", trash: "Trash", menu: "Menu", close: "Close", devices: "Devices", signInDevice: "Sign in another device", storage: "Storage", storageUsed: "{used} of {total} used" },
+  themes: { system: "System", paper: "Paper", midnight: "Midnight", nord: "Nord", sepia: "Sepia", contrast: "High contrast" },
+  home: {
+    bandTitle: "Present from your phone",
+    bandText: "Open Big Screen on the classroom computer, then press Present next to a PDF or PPTX.",
+    bandAction: "Open Big Screen",
+  },
+  present: {
+    fullscreen: "Full screen",
+    exitFullscreen: "Exit full screen",
+    fullscreenKey: "F11",
+    pageOf: "{n} of {total}",
+    controls: "Presentation controls",
+  },
   dash: {
     scanQr: "Scan QR to log in another device",
     logout: "Log out",
@@ -139,7 +154,7 @@ const en = {
     expand: "Expand",
     // Converting Office documents to PDF (app/api/convert)
     convertToggle: "Also create a PDF (exact look, pen and highlighter on the Big Screen)",
-    convertNow: "Convert to present",
+    convertNow: "Convert to PDF",
     converting: "Creating PDF…",
     convertDone: "PDF ready",
     convertFailed: "Could not create the PDF.",
@@ -153,6 +168,13 @@ const en = {
     toastUploadFailed: "“{name}” was not uploaded: {reason}",
     toastUploadFailedMany: "{n} files were not uploaded. The reasons are in the upload panel.",
     toastConvertFailed: "The PDF of “{name}” could not be created.",
+    download: "Download",
+    moreActions: "More actions",
+    colName: "Name",
+    colModified: "Modified",
+    colSize: "Size",
+    convertAndPresent: "Convert & present",
+    convertWarming: "Starting the converter. This can take up to a minute…",
   },
   // Importing a file from a public link (app/api/import)
   importLink: {
@@ -254,7 +276,9 @@ export type Dict = typeof en;
 const ru: Dict = {
   common: { language: "Язык", loading: "Загрузка…", theme: "Сменить тему", network: "Не удалось связаться с сервером. Попробуйте ещё раз." },
   login: {
-    title: "Lecture Storage",
+    title: "Folium",
+    tagline: "Ваши лекции — готовы к показу.",
+    taglineSub: "Загрузите один раз. Откройте на экране в аудитории и управляйте с телефона.",
     subtitle: "Войдите, чтобы получить доступ к своим лекционным материалам.",
     email: "Эл. почта",
     password: "Пароль",
@@ -317,7 +341,20 @@ const ru: Dict = {
     scanHint: "Отсканируйте телефоном, где вы уже вошли в систему, чтобы подтвердить вход.",
     tooMany: "Слишком много попыток. Подождите немного.",
   },
-  nav: { home: "Главная", myFiles: "Мои файлы", recent: "Недавние", starred: "Избранное", trash: "Корзина", menu: "Меню", close: "Закрыть" },
+  nav: { home: "Главная", myFiles: "Мои файлы", recent: "Недавние", starred: "Избранное", trash: "Корзина", menu: "Меню", close: "Закрыть", devices: "Устройства", signInDevice: "Войти на другом устройстве", storage: "Хранилище", storageUsed: "Занято {used} из {total}" },
+  themes: { system: "Системная", paper: "Бумага", midnight: "Полночь", nord: "Nord", sepia: "Сепия", contrast: "Высокий контраст" },
+  home: {
+    bandTitle: "Показывайте с телефона",
+    bandText: "Откройте «Большой экран» на компьютере в аудитории и нажмите «Показать» у файла PDF или PPTX.",
+    bandAction: "Открыть большой экран",
+  },
+  present: {
+    fullscreen: "Во весь экран",
+    exitFullscreen: "Выйти из полноэкранного режима",
+    fullscreenKey: "F11",
+    pageOf: "{n} из {total}",
+    controls: "Управление показом",
+  },
   dash: {
     scanQr: "Сканировать QR для входа на другом устройстве",
     logout: "Выйти",
@@ -383,7 +420,7 @@ const ru: Dict = {
     expand: "Развернуть",
     // Конвертация документов Office в PDF (app/api/convert)
     convertToggle: "Также создать PDF (тот же вид, ручка и маркер на большом экране)",
-    convertNow: "Конвертировать для показа",
+    convertNow: "Конвертировать в PDF",
     converting: "Создание PDF…",
     convertDone: "PDF готов",
     convertFailed: "Не удалось создать PDF.",
@@ -397,6 +434,13 @@ const ru: Dict = {
     toastUploadFailed: "«{name}» не был загружен: {reason}",
     toastUploadFailedMany: "Не загружено файлов: {n}. Причины указаны в панели загрузки.",
     toastConvertFailed: "Не удалось создать PDF для «{name}».",
+    download: "Скачать",
+    moreActions: "Действия",
+    colName: "Название",
+    colModified: "Изменён",
+    colSize: "Размер",
+    convertAndPresent: "Конвертировать и показать",
+    convertWarming: "Запускаем конвертер. Это может занять до минуты…",
   },
   // Импорт файла по открытой ссылке (app/api/import)
   importLink: {
@@ -496,7 +540,9 @@ const ru: Dict = {
 const uz: Dict = {
   common: { language: "Til", loading: "Yuklanmoqda…", theme: "Mavzuni almashtirish", network: "Serverga ulanib bo'lmadi. Qayta urinib ko'ring." },
   login: {
-    title: "Lecture Storage",
+    title: "Folium",
+    tagline: "Ma'ruzalaringiz — taqdimotga tayyor.",
+    taglineSub: "Bir marta yuklang. Auditoriya ekranida oching va telefondan boshqaring.",
     subtitle: "Ma'ruza materiallaringizga kirish uchun tizimga kiring.",
     email: "Elektron pochta",
     password: "Parol",
@@ -559,7 +605,20 @@ const uz: Dict = {
     scanHint: "Kirishni tasdiqlash uchun tizimga kirgan telefoningiz bilan skanerlang.",
     tooMany: "Urinishlar juda ko'p. Biroz kuting.",
   },
-  nav: { home: "Bosh sahifa", myFiles: "Mening fayllarim", recent: "Yaqinda", starred: "Sevimlilar", trash: "Savat", menu: "Menyu", close: "Yopish" },
+  nav: { home: "Bosh sahifa", myFiles: "Mening fayllarim", recent: "Yaqinda", starred: "Sevimlilar", trash: "Savat", menu: "Menyu", close: "Yopish", devices: "Qurilmalar", signInDevice: "Boshqa qurilmada kirish", storage: "Xotira", storageUsed: "{used} / {total} band" },
+  themes: { system: "Tizim", paper: "Qog'oz", midnight: "Yarim tun", nord: "Nord", sepia: "Seppiya", contrast: "Yuqori kontrast" },
+  home: {
+    bandTitle: "Telefondan taqdim eting",
+    bandText: "Auditoriya kompyuterida «Katta ekran»ni oching va PDF yoki PPTX faylidagi «Taqdim etish» tugmasini bosing.",
+    bandAction: "Katta ekranni ochish",
+  },
+  present: {
+    fullscreen: "To'liq ekran",
+    exitFullscreen: "To'liq ekrandan chiqish",
+    fullscreenKey: "F11",
+    pageOf: "{n} / {total}",
+    controls: "Taqdimotni boshqarish",
+  },
   dash: {
     scanQr: "Boshqa qurilmada kirish uchun QR-kodni skanerlang",
     logout: "Chiqish",
@@ -625,7 +684,7 @@ const uz: Dict = {
     expand: "Yoyish",
     // Office hujjatlarini PDF-ga aylantirish (app/api/convert)
     convertToggle: "PDF nusxasini ham yaratish (katta ekranda bir xil ko'rinish, qalam va marker bilan)",
-    convertNow: "Namoyish uchun konvertatsiya qilish",
+    convertNow: "PDF ga konvertatsiya qilish",
     converting: "PDF yaratilmoqda…",
     convertDone: "PDF tayyor",
     convertFailed: "PDF yaratib bo'lmadi.",
@@ -639,6 +698,13 @@ const uz: Dict = {
     toastUploadFailed: "“{name}” yuklanmadi: {reason}",
     toastUploadFailedMany: "{n} ta fayl yuklanmadi. Sabablari yuklash panelida ko'rsatilgan.",
     toastConvertFailed: "“{name}” uchun PDF yaratib bo'lmadi.",
+    download: "Yuklab olish",
+    moreActions: "Amallar",
+    colName: "Nomi",
+    colModified: "O'zgargan",
+    colSize: "Hajmi",
+    convertAndPresent: "Konvertatsiya qilish va taqdim etish",
+    convertWarming: "Konvertor ishga tushmoqda. Bir daqiqagacha vaqt olishi mumkin…",
   },
   // Ochiq havola orqali fayl import qilish (app/api/import)
   importLink: {

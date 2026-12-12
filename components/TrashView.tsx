@@ -34,14 +34,14 @@ function TrashRow({
 }) {
   return (
     <li className="flex items-center gap-3 px-4 py-3">
-      <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-surface-2 text-muted">
+      <span className="grid size-10 shrink-0 place-items-center rounded-md bg-surface-2 text-muted">
         {kind === "folder" ? <IconFolder className="size-5" /> : <IconFile className="size-5" />}
       </span>
       <span className="min-w-0 flex-1">
         <span className="block truncate font-medium">{name}</span>
         <span className="block truncate text-xs text-muted">{meta}</span>
       </span>
-      <button type="button" disabled={busy} onClick={onRestore} className="btn btn-secondary h-9">
+      <button type="button" disabled={busy} onClick={onRestore} className="btn btn-secondary btn-sm">
         <IconRestore className="size-4" />
         {label}
       </button>
@@ -51,7 +51,7 @@ function TrashRow({
         onClick={onPurge}
         aria-label={purgeLabel}
         title={purgeLabel}
-        className="btn btn-secondary h-9 text-danger"
+        className="btn btn-secondary btn-sm text-danger"
       >
         <IconTrash className="size-4" />
         <span className="hidden sm:inline">{purgeLabel}</span>
@@ -113,11 +113,11 @@ export default function TrashView({ folders, files }: { folders: TrashFolder[]; 
     <div className="space-y-6">
       <section className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-1">
-          <h2 className="text-2xl font-semibold">{t.dash.trashTitle}</h2>
+          <h1 className="page-title">{t.dash.trashTitle}</h1>
           <p className="text-sm text-muted">{t.dash.trashNote}</p>
         </div>
         {!empty && (
-          <button type="button" disabled={busy} onClick={purgeAll} className="btn btn-secondary h-9 text-danger">
+          <button type="button" disabled={busy} onClick={purgeAll} className="btn btn-secondary btn-sm text-danger">
             <IconTrash className="size-4" />
             {t.dash.emptyTrashAction}
           </button>
@@ -126,7 +126,7 @@ export default function TrashView({ folders, files }: { folders: TrashFolder[]; 
       {empty ? (
         <p className="text-sm text-muted">{t.dash.emptyTrash}</p>
       ) : (
-        <ul className="divide-y overflow-hidden rounded-xl border">
+        <ul className="list divide-y">
           {folders.map((f) => (
             <TrashRow
               key={f.id}

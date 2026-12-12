@@ -15,7 +15,7 @@ import { useT } from "@/lib/i18n/client";
 export function RowSkeleton() {
   return (
     <li aria-hidden="true" className="flex animate-pulse items-center gap-3 px-4 py-3">
-      <span className="size-10 shrink-0 rounded-lg bg-surface-2" />
+      <span className="size-10 shrink-0 rounded-md bg-surface-2" />
       <span className="min-w-0 flex-1 space-y-2">
         <span className="block h-3.5 w-2/5 rounded bg-surface-2" />
         <span className="block h-3 w-1/4 rounded bg-surface-2" />
@@ -30,7 +30,7 @@ export function ListSkeleton({ rows = 6 }: { rows?: number }) {
   return (
     <div role="status" aria-busy="true" aria-label={t.common.loading}>
       <span className="sr-only">{t.common.loading}</span>
-      <ul aria-hidden="true" className="divide-y overflow-hidden rounded-xl border">
+      <ul aria-hidden="true" className="list divide-y">
         {Array.from({ length: rows }, (_, i) => (
           <RowSkeleton key={i} />
         ))}
@@ -46,12 +46,12 @@ export default function PageSkeleton() {
     <div role="status" aria-busy="true" aria-label={t.common.loading} className="space-y-8">
       <span className="sr-only">{t.common.loading}</span>
       <div aria-hidden="true" className="animate-pulse space-y-3">
-        <div className="h-5 w-40 rounded bg-surface-2" />
+        <div className="h-4 w-40 rounded bg-surface-2" />
         <div className="h-8 w-64 max-w-full rounded bg-surface-2" />
-        <div className="h-11 w-full max-w-md rounded-lg bg-surface-2" />
+        <div className="h-10 w-full rounded-lg bg-surface-2" />
       </div>
-      <div aria-hidden="true" className="h-5 w-24 animate-pulse rounded bg-surface-2" />
-      <ul aria-hidden="true" className="divide-y overflow-hidden rounded-xl border">
+      <div aria-hidden="true" className="h-4 w-24 animate-pulse rounded bg-surface-2" />
+      <ul aria-hidden="true" className="list divide-y">
         {Array.from({ length: 6 }, (_, i) => (
           <RowSkeleton key={i} />
         ))}
@@ -73,15 +73,15 @@ export function RemoteSkeleton() {
       <span className="sr-only">{t.common.loading}</span>
       <div aria-hidden="true" className="flex animate-pulse items-center justify-between gap-3">
         <span className="h-4 w-2/5 rounded bg-surface-2" />
-        <span className="h-6 w-24 rounded-full bg-surface-2" />
+        <span className="h-6 w-24 rounded-md bg-surface-2" />
       </div>
-      <div aria-hidden="true" className="animate-pulse rounded-xl border border-line bg-surface-2 py-4">
+      <div aria-hidden="true" className="animate-pulse rounded-lg border border-line bg-surface-2 py-4">
         <span className="mx-auto block h-10 w-16 rounded bg-page" />
       </div>
-      <div aria-hidden="true" className="mx-auto aspect-video w-full max-w-xs animate-pulse rounded-xl border border-line bg-surface-2" />
+      <div aria-hidden="true" className="mx-auto aspect-video w-full max-w-xs animate-pulse rounded-lg border border-line bg-surface-2" />
       <div aria-hidden="true" className="grid animate-pulse grid-cols-2 gap-3">
-        <span className="h-20 rounded-[0.625rem] border border-line bg-page" />
-        <span className="h-20 rounded-[0.625rem] bg-primary/20" />
+        <span className="h-20 rounded-lg border border-line bg-page" />
+        <span className="h-20 rounded-lg bg-primary/20" />
       </div>
     </div>
   );
@@ -103,11 +103,11 @@ export function ChoiceSkeleton() {
         <span className="block h-3.5 w-full rounded bg-surface-2" />
         <span className="block h-3.5 w-4/5 rounded bg-surface-2" />
       </div>
-      <div aria-hidden="true" className="animate-pulse space-y-2 rounded-xl border p-4">
+      <div aria-hidden="true" className="animate-pulse space-y-2 rounded-lg border p-4">
         <span className="block h-4 w-2/5 rounded bg-surface-2" />
         <span className="block h-3.5 w-3/4 rounded bg-surface-2" />
       </div>
-      <div aria-hidden="true" className="animate-pulse space-y-2 rounded-xl border p-4">
+      <div aria-hidden="true" className="animate-pulse space-y-2 rounded-lg border p-4">
         <span className="block h-4 w-1/2 rounded bg-surface-2" />
         <span className="block h-3.5 w-2/3 rounded bg-surface-2" />
       </div>
@@ -119,10 +119,8 @@ export function ChoiceSkeleton() {
 export function LoginSkeleton() {
   const t = useT();
   return (
-    <main className="grid min-h-screen lg:grid-cols-2">
-      <div aria-hidden="true" className="hidden items-center justify-center bg-surface p-10 lg:flex">
-        <div className="h-64 w-full max-w-[560px] animate-pulse rounded-2xl bg-surface-2" />
-      </div>
+    <main className="grid min-h-screen lg:grid-cols-[minmax(0,5fr)_minmax(0,4fr)]">
+      <div aria-hidden="true" className="hidden bg-ink lg:block" />
       <section className="flex items-center justify-center p-6">
         <div role="status" aria-busy="true" aria-label={t.common.loading} className="w-full max-w-sm">
           <span className="sr-only">{t.common.loading}</span>
@@ -139,7 +137,7 @@ export function LoginSkeleton() {
               <span className="block h-4 w-20 rounded bg-surface-2" />
               <span className="block h-10 w-full rounded-lg bg-surface-2" />
             </div>
-            <span className="block h-11 w-full rounded-[0.625rem] bg-surface-2" />
+            <span className="block h-10 w-full rounded-lg bg-surface-2" />
           </div>
         </div>
       </section>
@@ -152,14 +150,14 @@ export function ScreenSkeleton() {
   const t = useT();
   return (
     <main className="grid min-h-dvh place-items-center p-6">
-      <div role="status" aria-busy="true" aria-label={t.common.loading} className="w-full max-w-md space-y-5 text-center">
+      <div role="status" aria-busy="true" aria-label={t.common.loading} className="w-full max-w-md space-y-6">
         <span className="sr-only">{t.common.loading}</span>
         <div aria-hidden="true" className="animate-pulse space-y-3">
-          <span className="mx-auto block size-10 rounded-xl bg-surface-2" />
-          <span className="mx-auto block h-7 w-2/3 rounded bg-surface-2" />
-          <span className="mx-auto block h-4 w-3/5 rounded bg-surface-2" />
+          <span className="block h-3 w-20 rounded bg-surface-2" />
+          <span className="block h-8 w-2/3 rounded bg-surface-2" />
+          <span className="block h-4 w-24 rounded bg-surface-2" />
         </div>
-        <span aria-hidden="true" className="block h-11 w-full animate-pulse rounded-[0.625rem] bg-surface-2" />
+        <span aria-hidden="true" className="block h-20 w-full animate-pulse rounded-lg bg-surface-2" />
       </div>
     </main>
   );

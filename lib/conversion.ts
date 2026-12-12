@@ -33,6 +33,30 @@ export function convertEndpoint(): string {
   return `${process.env.GOTENBERG_URL!.trim().replace(/\/+$/, "")}/forms/libreoffice/convert`;
 }
 
+let lastWarmAt = 0;
+
+/**
+ * Wakes the conversion service. A free host puts a service that nobody has
+ * used for a while to sleep, and the first request then waits up to a minute
+ * for it to start. Asking /health as soon as someone opens the app lets it
+ * start while they browse, so the conversion they press later does not pay
+ * for the start. At most once a minute per server instance. Never throws.
+ */
+export async function warmConverter(): Promise<void> {
+  if (!convertReady() || Date.now() - lastWarmAt < 60_000) return;
+  lastWarmAt = Date.now();
+  const base = process.env.GOTENBERG_URL!.trim().replace(/\/+$/, "");
+  try {
+    await fetch(`${base}/health`, {
+      headers: convertAuthHeaders(),
+      cache: "no-store",
+      signal: AbortSignal.timeout(25_000),
+    });
+  } catch {
+    /* asleep, starting, or down: the conversion itself reports a real failure */
+  }
+}
+
 /** The `Authorization` header Gotenberg expects, or {} when the service is not protected by one. */
 export function convertAuthHeaders(): Record<string, string> {
   const auth = process.env.GOTENBERG_AUTH?.trim();

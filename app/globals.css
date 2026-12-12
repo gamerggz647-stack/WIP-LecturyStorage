@@ -1,46 +1,172 @@
 @import "tailwindcss";
 
 /* ------------------------------------------------------------------
-   Theme tokens. Defined once with light-dark(); the active scheme comes
-   from `color-scheme`: system by default, forced by [data-theme].
+   Folium — theme tokens.
+
+   One block per theme, selected by <html data-theme="…">. The script in
+   <head> (lib/themes.ts) always sets the attribute before the first paint,
+   so the first block is only the fallback for a browser without JavaScript.
+
+   House rules (they are what keeps the look from turning generic):
+   - one accent per theme; everything else is neutral
+   - flat: solid fills, 1px borders, no gradients, no glow, no glass blur
+   - small radii (4 / 6 / 8 / 10 px), shadows only on things that float
+   - text holds 4.5:1 on its background in every theme
+   - icons are outlines in one stroke weight, never emoji
    ------------------------------------------------------------------ */
-:root {
-  color-scheme: light dark;
 
-  --page: light-dark(#ffffff, #0b1428);
-  --surface: light-dark(#f5f8ff, #111d38);
-  --surface-2: light-dark(#e9f0ff, #17264a);
-  --field: light-dark(#ffffff, #0e1a33);
-  --line: light-dark(#dbe4f4, #243660);
-  --fg: light-dark(#0c1c40, #e8eefc);
-  --muted: light-dark(#5a6b8c, #93a3c4);
-  --primary: light-dark(#1f5fe6, #2f6bf0);
-  --primary-hover: light-dark(#174fc4, #4a80ff);
+/* Paper — warm off-white, forest green. The default by day. */
+:root,
+[data-theme="paper"] {
+  color-scheme: light;
+  --page: #fbfbf8;
+  --surface: #f3f4ee;
+  --surface-2: #e4eadb;
+  --field: #ffffff;
+  --line: #d9ddd0;
+  --fg: #16201a;
+  --muted: #5b665e;
+  --primary: #1f5b3b;
+  --primary-hover: #17472e;
   --primary-fg: #ffffff;
-  --accent: light-dark(#5b8eff, #6aa0ff);
-  --danger: light-dark(#c8283d, #ff7a8a);
-  --warning: light-dark(#9a5a00, #f5b94a);
-  --star: light-dark(#e8a100, #f5b94a);
-  --success: light-dark(#10b981, #34d399);
-
-  /* Illustration palette */
-  --il-disc: light-dark(#eaf1ff, #0f1c3d);
-  --il-glow: light-dark(rgb(91 142 255 / 0), rgb(60 120 255 / 0.07));
-  --il-ring: light-dark(#a7c5ff, #2f4f94);
-  --il-cover: light-dark(#0f3d91, #1a46b8);
-  --il-page: light-dark(#ffffff, #dbe7ff);
-  --il-page-2: light-dark(#e3ecff, #a9c3f5);
-  --il-line: light-dark(#bfd2fa, #6f8fd8);
-  --il-folder: light-dark(#2e6bff, #2f6bf0);
-  --il-folder-back: light-dark(#1b52d6, #1b4bc2);
-  --il-doc: light-dark(#ffffff, #dfe9ff);
-  --il-cap: light-dark(#0f3d91, #1b4fc4);
-  --il-cap-top: light-dark(#1d5ae6, #3b78ff);
-  --il-accent: light-dark(#5b8eff, #5dd6f2);
+  --accent: #2f7a50;
+  --danger: #b3261e;
+  --warning: #8a5300;
+  --star: #c58a00;
+  --success: #1b7a4b;
+  /* the dark band and the present screen */
+  --ink: #1c2b22;
+  --ink-fg: #f4f1e6;
+  --ink-muted: #aeb8ae;
+  --ink-line: #34463a;
+  --signal: #d5f36b;
+  --signal-fg: #14200f;
+  /* file types */
+  --ft-pdf: #a8431f;
+  --ft-slides: #8f6a00;
+  --ft-doc: #355f8c;
+  --ft-other: #5b665e;
 }
 
-:root[data-theme="light"] { color-scheme: light; }
-:root[data-theme="dark"] { color-scheme: dark; }
+/* Midnight — dark green-black, lime. The default by night. */
+[data-theme="midnight"] {
+  color-scheme: dark;
+  --page: #101814;
+  --surface: #16211b;
+  --surface-2: #1f3027;
+  --field: #0c1310;
+  --line: #2a3a31;
+  --fg: #e9eee6;
+  --muted: #98a89d;
+  --primary: #c9ee63;
+  --primary-hover: #d8f58a;
+  --primary-fg: #12200f;
+  --accent: #a9d36b;
+  --danger: #ff8a80;
+  --warning: #f2b84b;
+  --star: #f2c94c;
+  --success: #6fd39a;
+  --ink: #0a100d;
+  --ink-fg: #eaf0e6;
+  --ink-muted: #8fa095;
+  --ink-line: #26352c;
+  --signal: #c9ee63;
+  --signal-fg: #12200f;
+  --ft-pdf: #f09a78;
+  --ft-slides: #e5c15a;
+  --ft-doc: #8db8e8;
+  --ft-other: #98a89d;
+}
+
+/* Nord — cool blue-grey, frost blue. */
+[data-theme="nord"] {
+  color-scheme: dark;
+  --page: #2e3440;
+  --surface: #353c4a;
+  --surface-2: #3f4859;
+  --field: #292e39;
+  --line: #4a5469;
+  --fg: #e5e9f0;
+  --muted: #a3adbf;
+  --primary: #88c0d0;
+  --primary-hover: #9dccda;
+  --primary-fg: #1f2430;
+  --accent: #81a1c1;
+  --danger: #e58b93;
+  --warning: #ebcb8b;
+  --star: #ebcb8b;
+  --success: #a3be8c;
+  --ink: #242933;
+  --ink-fg: #e5e9f0;
+  --ink-muted: #98a2b5;
+  --ink-line: #3b4252;
+  --signal: #88c0d0;
+  --signal-fg: #1f2430;
+  --ft-pdf: #d99a8a;
+  --ft-slides: #ebcb8b;
+  --ft-doc: #81a1c1;
+  --ft-other: #a3adbf;
+}
+
+/* Sepia — parchment and rust, for reading rooms and tired eyes. */
+[data-theme="sepia"] {
+  color-scheme: light;
+  --page: #f6efdf;
+  --surface: #ede3cd;
+  --surface-2: #e3d5b8;
+  --field: #fbf6ea;
+  --line: #d6c8a8;
+  --fg: #3a2e1f;
+  --muted: #6e5e47;
+  --primary: #9a3412;
+  --primary-hover: #7c2a0e;
+  --primary-fg: #fff8ec;
+  --accent: #b45309;
+  --danger: #a12b2b;
+  --warning: #8a5a00;
+  --star: #b7791f;
+  --success: #3f6b2b;
+  --ink: #2f2418;
+  --ink-fg: #f6efdf;
+  --ink-muted: #bba98a;
+  --ink-line: #4a3a28;
+  --signal: #e9b44c;
+  --signal-fg: #2f2418;
+  --ft-pdf: #9a3412;
+  --ft-slides: #8a5a00;
+  --ft-doc: #4a5f7a;
+  --ft-other: #6e5e47;
+}
+
+/* High contrast — black, white, yellow. Borders are drawn at full strength. */
+[data-theme="contrast"] {
+  color-scheme: dark;
+  --page: #000000;
+  --surface: #0f0f0f;
+  --surface-2: #232323;
+  --field: #000000;
+  --line: #a6a6a6;
+  --fg: #ffffff;
+  --muted: #d4d4d4;
+  --primary: #ffd60a;
+  --primary-hover: #ffe45c;
+  --primary-fg: #000000;
+  --accent: #ffd60a;
+  --danger: #ff7b7b;
+  --warning: #ffb300;
+  --star: #ffd60a;
+  --success: #4ae08a;
+  --ink: #000000;
+  --ink-fg: #ffffff;
+  --ink-muted: #d4d4d4;
+  --ink-line: #a6a6a6;
+  --signal: #ffd60a;
+  --signal-fg: #000000;
+  --ft-pdf: #ff9b7a;
+  --ft-slides: #ffd60a;
+  --ft-doc: #8cc4ff;
+  --ft-other: #d4d4d4;
+}
 
 @theme inline {
   --color-page: var(--page);
@@ -57,14 +183,39 @@
   --color-warning: var(--warning);
   --color-star: var(--star);
   --color-success: var(--success);
-  --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  --color-ink: var(--ink);
+  --color-ink-fg: var(--ink-fg);
+  --color-ink-muted: var(--ink-muted);
+  --color-ink-line: var(--ink-line);
+  --color-signal: var(--signal);
+  --color-signal-fg: var(--signal-fg);
+  --font-sans: var(--font-plex-sans), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  --font-serif: var(--font-plex-serif), ui-serif, Georgia, "Times New Roman", serif;
+}
+
+/* Smaller radii and quieter shadows than the framework defaults,
+   so every existing rounded-* and shadow-* class follows the house rules. */
+@theme {
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 10px;
+  --radius-2xl: 12px;
+  --shadow-xl: 0 12px 32px -12px rgb(0 0 0 / 0.35);
 }
 
 @layer base {
   *, ::after, ::before, ::backdrop { border-color: var(--line); }
   html { background: var(--page); }
-  body { background: var(--page); color: var(--fg); }
+  body {
+    background: var(--page);
+    color: var(--fg);
+    font-feature-settings: "kern", "liga";
+    text-rendering: optimizeLegibility;
+  }
   :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  ::selection { background: var(--surface-2); color: var(--fg); }
+  :root[data-theme="contrast"] a:not(.btn):not(.nav-link) { text-decoration: underline; }
 }
 
 /* ------------------------------------------------------------------
@@ -73,90 +224,130 @@
 @layer components {
   .btn {
     display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem;
-    height: 2.5rem; padding: 0 1rem; border: 1px solid transparent; border-radius: 0.625rem;
+    height: 2.5rem; padding: 0 1rem; border: 1px solid transparent; border-radius: 0.5rem;
     font-size: 0.875rem; font-weight: 500; line-height: 1; white-space: nowrap; cursor: pointer;
-    transition: background-color 0.15s, border-color 0.15s, color 0.15s;
+    transition: background-color 0.12s, border-color 0.12s, color 0.12s;
   }
   .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+  .btn-sm { height: 2rem; padding: 0 0.75rem; font-size: 0.8125rem; gap: 0.375rem; }
   .btn-primary { background: var(--primary); color: var(--primary-fg); }
   .btn-primary:hover:not(:disabled) { background: var(--primary-hover); }
   .btn-secondary { background: var(--page); border-color: var(--line); color: var(--fg); }
-  .btn-secondary:hover:not(:disabled) { background: var(--surface); border-color: var(--accent); }
+  .btn-secondary:hover:not(:disabled) { background: var(--surface); border-color: var(--muted); }
   .btn-ghost { color: var(--muted); }
   .btn-ghost:hover:not(:disabled) { background: var(--surface); color: var(--fg); }
+  /* the one bright button, used on the dark band and the present screen */
+  .btn-signal { background: var(--signal); color: var(--signal-fg); font-weight: 600; }
+  .btn-signal:hover:not(:disabled) { filter: brightness(1.06); }
 
   .input {
-    display: block; width: 100%; height: 2.75rem; padding: 0 0.875rem;
-    border: 1px solid var(--line); border-radius: 0.625rem;
+    display: block; width: 100%; height: 2.5rem; padding: 0 0.75rem;
+    border: 1px solid var(--line); border-radius: 0.5rem;
     background: var(--field); color: var(--fg); font-size: 0.9375rem;
-    transition: border-color 0.15s;
+    transition: border-color 0.12s;
   }
   .input::placeholder { color: var(--muted); }
-  .input:hover { border-color: var(--accent); }
+  .input:hover { border-color: var(--muted); }
   .input:focus-visible { outline-offset: 0; border-color: var(--accent); }
 
   .icon-btn {
     display: inline-grid; place-items: center; width: 2rem; height: 2rem; flex: none;
-    border-radius: 0.5rem; color: var(--muted); cursor: pointer;
-    transition: background-color 0.15s, color 0.15s;
+    border-radius: 0.375rem; color: var(--muted); cursor: pointer;
+    transition: background-color 0.12s, color 0.12s;
   }
   .icon-btn:hover { background: var(--surface-2); color: var(--fg); }
   .icon-btn-danger:hover { color: var(--danger); }
+
+  /* Sidebar link */
+  .nav-link {
+    display: flex; align-items: center; gap: 0.75rem; min-height: 2.25rem; padding: 0.375rem 0.75rem;
+    border-radius: 0.5rem; font-size: 0.875rem; font-weight: 500; line-height: 1.25; color: var(--muted);
+    transition: background-color 0.12s, color 0.12s;
+  }
+  .nav-link:hover { background: var(--surface-2); color: var(--fg); }
+  .nav-link[aria-current="page"] { background: var(--surface-2); color: var(--fg); font-weight: 600; }
+
+  /* Small caps label: sidebar groups, page eyebrows */
+  .eyebrow {
+    font-size: 0.6875rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted);
+  }
+
+  /* Page title: the one place the serif face is used besides the wordmark */
+  .page-title {
+    font-family: var(--font-serif); font-size: 1.75rem; font-weight: 600; line-height: 1.15; letter-spacing: -0.01em;
+  }
+
+  /* The dark band and the dark pieces of the present screen */
+  .band {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 1rem 1.5rem;
+    padding: 1.125rem 1.25rem; border-radius: 0.625rem; background: var(--ink); color: var(--ink-fg);
+    border: 1px solid var(--ink-line);
+  }
+
+  /* The icon tile on the dark band: a tint of the band's own text colour, so it works in every theme */
+  .band-icon {
+    display: grid; place-items: center; width: 2.5rem; height: 2.5rem; flex: none; border-radius: 0.375rem;
+    background: color-mix(in srgb, var(--ink-fg) 12%, transparent); color: var(--signal);
+  }
+
+  /* File-type tile: the colour comes from --c, which the theme defines */
+  .ft { color: var(--c); background: color-mix(in srgb, var(--c) 15%, transparent); }
+
+  /* List frame */
+  .list {
+    overflow: hidden; border: 1px solid var(--line); border-radius: 0.625rem; background: var(--page);
+  }
 }
 
-/* Theme toggle: show the icon of the mode you will switch to */
-.theme-sun { display: none; }
-.theme-moon { display: block; }
-:root[data-theme="dark"] .theme-sun { display: block; }
-:root[data-theme="dark"] .theme-moon { display: none; }
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme]) .theme-sun { display: block; }
-  :root:not([data-theme]) .theme-moon { display: none; }
+/* File list rows. Phones: the name, with its buttons on a line below. From 40rem the
+   buttons sit beside the name. From 80rem the Modified and Size columns appear too. */
+.file-row, .file-head {
+  display: grid; align-items: center; column-gap: 0.75rem; row-gap: 0.5rem; padding: 0.625rem 1rem;
+  grid-template-columns: minmax(0, 1fr) 2rem;
+}
+.file-head { display: none; padding-block: 0.5rem; }
+.fr-name { grid-column: 1; grid-row: 1; min-width: 0; }
+.fr-menu { grid-column: 2; grid-row: 1; }
+.fr-act { grid-column: 1 / -1; grid-row: 2; display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.fr-date, .fr-size { display: none; }
+@media (min-width: 40rem) {
+  .file-row { grid-template-columns: minmax(0, 1fr) auto 2rem; }
+  .fr-act { grid-column: 2; grid-row: 1; justify-content: flex-end; }
+  .fr-menu { grid-column: 3; }
+}
+@media (min-width: 80rem) {
+  .file-row, .file-head { grid-template-columns: minmax(0, 1fr) 7.5rem 5rem auto 2rem; }
+  .file-head { display: grid; }
+  .fr-date, .fr-size { display: block; grid-row: 1; }
+  .fr-date { grid-column: 2; }
+  .fr-size { grid-column: 3; }
+  .fr-act { grid-column: 4; }
+  .fr-menu { grid-column: 5; }
+}
+/* With subgrid the rows share one set of columns, so Modified and Size line up
+   whatever buttons a row has. Without it, each row sizes its own columns. */
+@supports (grid-template-columns: subgrid) {
+  @media (min-width: 80rem) {
+    .list.has-cols { display: grid; grid-template-columns: minmax(0, 1fr) 7.5rem 5rem auto 2rem; column-gap: 0.75rem; }
+    .list.has-cols > .file-head,
+    .list.has-cols > ul { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; }
+    .list.has-cols > .file-head { grid-template-columns: subgrid; }
+    .list.has-cols > ul > li { grid-column: 1 / -1; }
+    .list.has-cols > ul > li.file-row { display: grid; grid-template-columns: subgrid; }
+  }
 }
 
-/* ------------------------------------------------------------------
-   Login illustration: SVG + CSS transform/opacity only, no JS.
-   ------------------------------------------------------------------ */
-.il-disc { fill: var(--il-disc); }
-.il-glow { fill: var(--il-glow); }
-.il-ring { fill: none; stroke: var(--il-ring); stroke-width: 1.5; }
-.il-ring-dash { stroke-dasharray: 3 7; stroke-linecap: round; }
-.il-cover { fill: var(--il-cover); }
-.il-page { fill: var(--il-page); }
-.il-page-2 { fill: var(--il-page-2); }
-.il-line { fill: none; stroke: var(--il-line); stroke-width: 2.5; stroke-linecap: round; }
-.il-folder { fill: var(--il-folder); }
-.il-folder-back { fill: var(--il-folder-back); }
-.il-doc { fill: var(--il-doc); stroke: var(--il-line); stroke-width: 1; }
-.il-cap { fill: var(--il-cap); }
-.il-cap-top { fill: var(--il-cap-top); }
-.il-accent { fill: var(--il-accent); }
-.il-accent-stroke { fill: none; stroke: var(--il-accent); stroke-width: 2.5; stroke-linecap: round; }
-.il-hi { fill: #ffffff; opacity: 0.22; }
-
-.edu-anim {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: edu-float var(--dur, 6s) ease-in-out var(--delay, 0s) infinite alternate;
-  will-change: transform;
-}
-.edu-a1 { --dur: 6s;   --amp: 4px; --rot: 0.6deg; --delay: -1s; }
-.edu-a2 { --dur: 5s;   --amp: 3px; --rot: 0.9deg; --delay: -3s; }
-.edu-a3 { --dur: 7s;   --amp: 5px; --rot: 1deg;   --delay: -2s; }
-.edu-a4 { --dur: 5.5s; --amp: 4px; --rot: 0.7deg; --delay: -4s; }
-.edu-a5 { --dur: 6.5s; --amp: 5px; --rot: 0.9deg; --delay: -0.5s; }
-.edu-a6 { --dur: 7s;   --amp: 3px; --rot: 0.5deg; --delay: -5s; }
-@keyframes edu-float {
-  from { transform: translateY(calc(var(--amp) * -1)) rotate(calc(var(--rot) * -1)); }
-  to   { transform: translateY(var(--amp)) rotate(var(--rot)); }
-}
-
-.edu-twinkle { animation: edu-twinkle var(--dur, 5s) ease-in-out var(--delay, 0s) infinite alternate; }
-.edu-t1 { --dur: 4s; --delay: -1s; }
-.edu-t2 { --dur: 6s; --delay: -3s; }
-.edu-t3 { --dur: 5s; --delay: -2s; }
-@keyframes edu-twinkle { from { opacity: 0.35; } to { opacity: 1; } }
-
+/* Reduced motion: no transitions at all. */
 @media (prefers-reduced-motion: reduce) {
-  .edu-anim, .edu-twinkle { animation: none; will-change: auto; }
+  *, ::after, ::before { transition-duration: 0s !important; animation-duration: 0.001s !important; }
 }
+
+/* Theme picker: a small preview that wears the theme it stands for. */
+.swatch {
+  display: grid; place-items: center; width: 1.25rem; height: 1.25rem; flex: none;
+  border-radius: 0.25rem; border: 1px solid var(--line); background: var(--page);
+}
+.swatch::after { content: ""; width: 0.5rem; height: 0.5rem; border-radius: 0.125rem; background: var(--primary); }
+/* "System": the page colour on one half, the dark band colour on the other. */
+.swatch-system { overflow: hidden; }
+.swatch-system::after { width: 50%; height: 100%; border-radius: 0; background: var(--ink); justify-self: end; }

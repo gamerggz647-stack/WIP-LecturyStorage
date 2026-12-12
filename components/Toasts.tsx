@@ -28,6 +28,8 @@ const STAYS_MS: Record<ToastTone, number> = { info: 5000, error: 8000 };
 /** At most this many on screen: when more arrive, the oldest make room. */
 const AT_ONCE = 3;
 
+const NONE: Toast[] = [];
+
 class ToastQueue {
   private items: Toast[] = [];
   private listeners = new Set<() => void>();
@@ -40,7 +42,8 @@ class ToastQueue {
     };
   };
   getSnapshot = () => this.items;
-  getServerSnapshot = (): Toast[] => [];
+  // Always the same (empty) list: React compares what this returns between renders.
+  getServerSnapshot = (): Toast[] => NONE;
 
   push(tone: ToastTone, text: ToastText) {
     const id = ++this.seq;
@@ -78,7 +81,7 @@ export function ToastHost() {
         <div
           key={i.id}
           role={i.tone === "error" ? "alert" : "status"}
-          className={`pointer-events-auto flex w-full max-w-md items-start gap-3 rounded-xl border bg-page py-2.5 pl-4 pr-1.5 text-sm shadow-xl ${
+          className={`pointer-events-auto flex w-full max-w-md items-start gap-3 rounded-lg border bg-page py-2.5 pl-4 pr-1.5 text-sm shadow-xl ${
             i.tone === "error" ? "border-danger/40" : "border-line"
           }`}
         >

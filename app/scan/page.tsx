@@ -97,10 +97,10 @@ export default function ScanPage() {
 
   return (
     <main className="mx-auto max-w-lg space-y-4 p-6">
-      <h1 className="text-2xl font-semibold">Scan login QR</h1>
+      <h1 className="page-title">Scan login QR</h1>
       {!active ? (
         <>
-          <button className="rounded-lg border px-4 py-2" onClick={startCamera} disabled={requesting}>
+          <button className="btn btn-primary" onClick={startCamera} disabled={requesting}>
             {requesting ? "Waiting for camera permission…" : "Start camera"}
           </button>
           {requesting && <p role="status">Respond to the camera permission prompt in Chrome. If none appears, check this site’s camera permission in Chrome settings.</p>}
@@ -117,7 +117,7 @@ export default function ScanPage() {
           </div>
         </ScannerErrorBoundary>
       )}
-      {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+      {error && <p role="alert" className="text-sm text-danger">{error}</p>}
     </main>
   );
 }

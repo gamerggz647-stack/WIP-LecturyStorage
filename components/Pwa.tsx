@@ -3,37 +3,44 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useT } from "@/lib/i18n/client";
 import { IconInstall } from "@/components/Icons";
-
-/** The colour of the page in the app's two themes (app/globals.css, --page). */
-const PAGE_LIGHT = "#ffffff";
-const PAGE_DARK = "#0b1428";
-
-/** True in the dark theme: the saved choice, or else the system setting. */
-function isDark() {
-  const chosen = document.documentElement.dataset.theme;
-  return chosen ? chosen === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches;
-}
+import { THEME_KEY, followsSystem, resolveTheme } from "@/lib/themes";
 
 /**
  * Keeps <meta name="theme-color"> on the colour of the page. It is the colour
  * of the browser's address bar on a phone and of the title bar of the installed
  * app. The inline script in app/layout.tsx sets it before the first paint; this
- * follows every later change of the theme.
+ * follows every later change of the theme (it reads --page, so the colours of
+ * the themes live in app/globals.css only).
+ *
+ * It also moves a "System" choice along when the device switches between its
+ * light and dark settings.
  */
 export function ThemeColor() {
   useEffect(() => {
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (!meta) return;
-    const apply = () => meta.setAttribute("content", isDark() ? PAGE_DARK : PAGE_LIGHT);
+    const root = document.documentElement;
+    const apply = () => {
+      const page = getComputedStyle(root).getPropertyValue("--page").trim();
+      if (meta && page) meta.setAttribute("content", page);
+    };
     apply();
     const system = window.matchMedia("(prefers-color-scheme: dark)");
-    // The theme button writes its choice to data-theme on <html>.
+    const onSystem = () => {
+      let saved: string | null = null;
+      try {
+        saved = localStorage.getItem(THEME_KEY);
+      } catch {
+        /* no storage: the choice is "system" */
+      }
+      if (followsSystem(saved)) root.dataset.theme = resolveTheme(null, system.matches);
+    };
+    // The theme menu writes its choice to data-theme on <html>.
     const watcher = new MutationObserver(apply);
-    watcher.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
-    system.addEventListener("change", apply);
+    watcher.observe(root, { attributes: true, attributeFilter: ["data-theme"] });
+    system.addEventListener("change", onSystem);
     return () => {
       watcher.disconnect();
-      system.removeEventListener("change", apply);
+      system.removeEventListener("change", onSystem);
     };
   }, []);
   return null;

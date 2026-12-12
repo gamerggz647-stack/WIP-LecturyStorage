@@ -5,7 +5,8 @@ import type { RealtimeChannel } from "@supabase/supabase-js";
 import { realtime, EVENT, type Caps, type Msg } from "@/lib/supabase/realtime";
 import { useT } from "@/lib/i18n/client";
 import { loadPptx, type Pptx } from "@/lib/pptx";
-import { usePageSave, useWakeLock } from "@/lib/display";
+import { toggleFullscreen, usePageSave, useWakeLock } from "@/lib/display";
+import PresentBar from "@/components/PresentBar";
 import { gotoPage } from "@/lib/remote";
 import PptxSlide from "@/components/PptxSlide";
 
@@ -14,11 +15,6 @@ type DisplayInfo = { channelKey: string; page: number; url: string; name: string
 
 /** Slide remote: navigation, blank screen, fullscreen. No pointer/drawing. */
 const CAPS: Caps = { pointer: false, draw: false, blank: true, goto: true };
-
-function toggleFullscreen() {
-  if (document.fullscreenElement) void document.exitFullscreen();
-  else void document.documentElement.requestFullscreen?.().catch(() => {});
-}
 
 export default function PptxDisplay({ info }: { info: DisplayInfo }) {
   const t = useT();
@@ -32,6 +28,8 @@ export default function PptxDisplay({ info }: { info: DisplayInfo }) {
   const channel = useRef<RealtimeChannel | null>(null);
   const subscribed = useRef(false);
   const slidesRef = useRef(0);
+  /** One slide back (-1) or forward (1), kept inside the deck. */
+  const step = useCallback((d: number) => setSlide((p) => Math.min(Math.max(1, p + d), slidesRef.current || p)), []);
   const latest = useRef({ page: info.page, pages: 0, ratio: 16 / 9, blank: false });
 
   const sendState = useCallback(() => {
@@ -191,16 +189,7 @@ export default function PptxDisplay({ info }: { info: DisplayInfo }) {
         )}
       </div>
 
-      <button
-        type="button"
-        onClick={toggleFullscreen}
-        aria-label="Fullscreen"
-        className="absolute right-3 top-3 z-30 grid size-9 place-items-center rounded-lg bg-white/10 text-white opacity-0 transition-opacity hover:opacity-100 focus-visible:opacity-100"
-      >
-        <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M16 21h3a2 2 0 0 0 2-2v-3" />
-        </svg>
-      </button>
+      <PresentBar page={slide} pages={deck.slides.length} onStep={step} />
     </div>
   );
 }

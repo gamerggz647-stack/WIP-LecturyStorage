@@ -442,7 +442,7 @@ export default function ControlPanel({
         <p className="min-w-0 truncate font-medium">{name}</p>
         <span
           role="status"
-          className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs ${
+          className={`inline-flex shrink-0 items-center gap-1.5 rounded-md px-2.5 py-1 text-xs ${
             connected ? "bg-success/10 text-success" : "bg-warning/10 text-warning"
           }`}
         >
@@ -456,7 +456,7 @@ export default function ControlPanel({
         onPointerDown={swipeStart}
         onPointerUp={swipeEnd}
         onPointerCancel={() => (swipe.current = null)}
-        className="touch-pan-y select-none rounded-xl border border-line bg-surface-2 py-3 text-center"
+        className="touch-pan-y select-none rounded-lg border border-line bg-surface-2 py-3 text-center"
       >
         <p className="text-4xl font-semibold tabular-nums">
           {page} <span className="text-muted">/ {pages || "–"}</span>
@@ -520,7 +520,7 @@ export default function ControlPanel({
           onPointerMove={move}
           onPointerUp={up}
           onPointerCancel={up}
-          className="relative mx-auto grid w-full touch-none select-none place-items-center rounded-xl border bg-surface-2 text-sm text-muted"
+          className="relative mx-auto grid w-full touch-none select-none place-items-center rounded-lg border bg-surface-2 text-sm text-muted"
           style={{ aspectRatio: ratio, width: `min(100%, ${45 * ratio}dvh)` }}
         >
           {!drag && t.control.padHint}

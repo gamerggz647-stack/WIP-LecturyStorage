@@ -138,10 +138,10 @@ export default function FileThumb({ fileId, name }: { fileId: string | null; nam
   // A row that will have a picture reserves the taller box from the start, so
   // the rows below do not jump when it arrives.
   return (
-    <span ref={box} className={`grid shrink-0 place-items-center rounded-lg ${fileId ? "h-12" : ""}`}>
+    <span ref={box} className={`grid shrink-0 place-items-center rounded-md ${fileId ? "h-12" : ""}`}>
       {src ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={src} alt="" className="h-full w-auto max-w-20 rounded-sm object-contain ring-1 ring-black/10" />
+        <img src={src} alt="" className="h-full w-auto max-w-20 rounded-sm object-contain ring-1 ring-line" />
       ) : (
         <FileTile name={name} />
       )}

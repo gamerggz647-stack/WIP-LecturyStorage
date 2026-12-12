@@ -102,7 +102,7 @@ export default function ControlModal({
         aria-modal="true"
         aria-labelledby="control-title"
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md space-y-5 rounded-2xl border bg-page p-6 shadow-xl"
+        className="w-full max-w-md space-y-5 rounded-xl border bg-page p-6 shadow-xl"
       >
         <div>
           <h2 id="control-title" className="text-lg font-semibold">
@@ -112,7 +112,7 @@ export default function ControlModal({
         </div>
 
         {last !== null && (
-          <label className="flex items-start gap-3 rounded-xl bg-surface p-3 text-sm">
+          <label className="flex items-start gap-3 rounded-lg bg-surface p-3 text-sm">
             <input
               type="checkbox"
               checked={resume}
@@ -133,7 +133,7 @@ export default function ControlModal({
             <RowSkeleton />
           </ul>
         ) : devices.length === 0 ? (
-          <div className="rounded-xl bg-surface p-4 text-sm text-muted">
+          <div className="rounded-lg bg-surface p-4 text-sm text-muted">
             <p>{t.devices.none}</p>
             <p className="mt-1">
               {t.devices.noneHint.replace(
@@ -150,11 +150,11 @@ export default function ControlModal({
                   type="button"
                   onClick={() => present(d)}
                   disabled={!d.online || busy !== null}
-                  className={`flex w-full items-center gap-3 rounded-xl border p-3 text-left transition-colors ${
-                    d.online ? "hover:border-accent hover:bg-surface" : "cursor-not-allowed opacity-55"
+                  className={`flex w-full items-center gap-3 rounded-lg border p-3 text-left transition-colors ${
+                    d.online ? "hover:border-muted hover:bg-surface" : "cursor-not-allowed opacity-55"
                   }`}
                 >
-                  <IconMonitor className="size-5 shrink-0 text-primary" />
+                  <IconMonitor className="size-5 shrink-0 text-muted" />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-medium">{d.name}</span>
                     <span

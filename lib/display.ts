@@ -1,9 +1,10 @@
 /**
- * What the two Big Screen renderers (components/PdfDisplay, PptxDisplay)
- * share: the screen stays awake while a lecture is shown, and the slide that
- * is showing is remembered for the next presentation.
+ * What the Big Screen shares between its parts (components/BigScreen,
+ * PdfDisplay, PptxDisplay): the screen stays awake while a lecture is shown,
+ * the slide that is showing is remembered for the next presentation, and the
+ * page can go full screen (F11 or F, or the button).
  */
-import { useEffect } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 
 /**
  * Keeps the screen on while the component is mounted. Browsers release the
@@ -56,4 +57,64 @@ export function usePageSave(sessionId: string | undefined, page: number) {
     }, 1500);
     return () => clearTimeout(id);
   }, [sessionId, page]);
+}
+
+const noopSubscribe = () => () => {};
+
+const FULLSCREEN_QUERY = "(display-mode: fullscreen)";
+
+function subscribeFullscreen(onChange: () => void) {
+  document.addEventListener("fullscreenchange", onChange);
+  // The browser's own full screen (F11 pressed before this code could take it) is reported by this query.
+  const query = window.matchMedia(FULLSCREEN_QUERY);
+  query.addEventListener("change", onChange);
+  return () => {
+    document.removeEventListener("fullscreenchange", onChange);
+    query.removeEventListener("change", onChange);
+  };
+}
+
+/** Enters or leaves full screen. Only from a key press or a click: the browser refuses it otherwise. */
+export function toggleFullscreen() {
+  if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+  else void document.documentElement.requestFullscreen?.().catch(() => {});
+}
+
+const isFullscreen = () => !!document.fullscreenElement || window.matchMedia(FULLSCREEN_QUERY).matches;
+
+/**
+ * Full screen for the whole page.
+ *
+ * - `supported`: the browser lets this page go full screen (not iPhone Safari,
+ *   not a page inside a frame that does not allow it). Show no button without it.
+ * - `active`: the page is full screen now, whichever way it got there.
+ * - `toggle()`: enters or leaves full screen. Browsers allow entering only in
+ *   answer to a key press or click on this page, so it is not called from a
+ *   timer or from a message that arrives over the network.
+ * - `key: true` also takes over the F11 key: instead of the browser's own full
+ *   screen (which the page cannot see or follow) the page asks for full screen
+ *   itself. Exactly one component per page asks for this (the Big Screen
+ *   page does); a second would undo the first. If a browser does not hand F11
+ *   to the page, its own full screen still works.
+ */
+export function useFullscreen({ key = false }: { key?: boolean } = {}) {
+  const supported = useSyncExternalStore(
+    noopSubscribe,
+    () => !!document.fullscreenEnabled,
+    () => false,
+  );
+  const active = useSyncExternalStore(subscribeFullscreen, isFullscreen, () => false);
+
+  useEffect(() => {
+    if (!key || !supported) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "F11" || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || e.repeat) return;
+      e.preventDefault();
+      toggleFullscreen();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [key, supported]);
+
+  return { supported, active, toggle: toggleFullscreen };
 }

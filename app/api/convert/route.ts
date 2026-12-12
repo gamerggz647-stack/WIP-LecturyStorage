@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { admin } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { isUuid } from "@/lib/ids";
@@ -13,6 +13,7 @@ import {
   convertReady,
   pdfNameFor,
   PDF_MIME,
+  warmConverter,
 } from "@/lib/conversion";
 
 /**
@@ -45,14 +46,20 @@ type Existing = { state: "none" } | { state: "live"; pdf: PdfRef } | { state: "t
 
 const done = (pdf: PdfRef) => NextResponse.json({ status: "done", pdf });
 
-/** Lets the browser ask whether conversion is offered; the service URL itself stays on the server. */
+/**
+ * Lets the browser ask whether conversion is offered; the service URL itself
+ * stays on the server. The app asks once when it opens, which is also the
+ * moment to wake a converter that went to sleep (after the answer is sent).
+ */
 export async function GET() {
   const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-  return NextResponse.json({ enabled: convertReady() });
+  const enabled = convertReady();
+  if (enabled) after(warmConverter);
+  return NextResponse.json({ enabled });
 }
 
 /** The PDF that was already made from `fileId`, if any. */

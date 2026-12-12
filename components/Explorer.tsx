@@ -30,10 +30,11 @@ import { useLang, useT } from "@/lib/i18n/client";
 import type { Dict } from "@/lib/i18n/dictionaries";
 import {
   IconChevronRight,
-  IconCloud,
-  IconFile,
+  IconDownload,
   IconFolder,
+  IconMonitor,
   IconPencil,
+  IconPlay,
   IconPlus,
   IconRestore,
   IconSearch,
@@ -42,6 +43,7 @@ import {
   IconUpload,
   IconX,
 } from "@/components/Icons";
+import { Menu, MenuItem } from "@/components/Menu";
 
 type Variant = "files" | "home" | "recent" | "starred";
 
@@ -160,8 +162,13 @@ function thumbId(item: { id: string; name: string; pdf?: { id: string } }): stri
   return /\.pdf$/i.test(item.name) ? item.id : null;
 }
 
-/** Asks the server to make the PDF of `fileId`; returns the text to show, "" when the PDF exists. */
-async function requestConvert(fileId: string, t: Dict): Promise<string> {
+type PdfRef = { id: string; name: string };
+
+/**
+ * Asks the server to make the PDF of `fileId`. Resolves to the PDF when it
+ * exists, else to the text to show ("" when another request is making it).
+ */
+async function requestConvert(fileId: string, t: Dict): Promise<{ pdf?: PdfRef; error: string }> {
   try {
     const res = await fetch("/api/convert", {
       method: "POST",
@@ -169,28 +176,31 @@ async function requestConvert(fileId: string, t: Dict): Promise<string> {
       body: JSON.stringify({ fileId }),
     });
     const d = await res.json().catch(() => ({}));
-    if (res.ok) return "";
+    if (res.ok) {
+      const pdf = d?.pdf && typeof d.pdf.id === "string" ? { id: d.pdf.id, name: String(d.pdf.name ?? "") } : undefined;
+      return { pdf, error: "" };
+    }
     switch (d.error) {
       case "in_progress":
-        return ""; // another request is making it; the list follows its progress
+        return { error: "" }; // another request is making it; the list follows its progress
       case "in_trash":
-        return t.dash.convertInTrash;
+        return { error: t.dash.convertInTrash };
       case "too_large":
-        return t.dash.convertTooLarge.replace("{n}", formatSize(MAX_UPLOAD_BYTES));
+        return { error: t.dash.convertTooLarge.replace("{n}", formatSize(MAX_UPLOAD_BYTES)) };
       case "timeout":
-        return t.dash.convertTimeout;
+        return { error: t.dash.convertTimeout };
       case "rate_limited":
-        return t.dash.convertTooMany;
+        return { error: t.dash.convertTooMany };
       case "quota_exceeded":
-        return t.dash.quotaExceeded;
+        return { error: t.dash.quotaExceeded };
       case "unsupported":
-        return t.dash.convertUnsupported;
+        return { error: t.dash.convertUnsupported };
       default:
         // not configured, database update pending, service unreachable, failed…
-        return t.dash.convertUnavailable;
+        return { error: t.dash.convertUnavailable };
     }
   } catch {
-    return t.common.network;
+    return { error: t.common.network };
   }
 }
 
@@ -199,98 +209,66 @@ function secondsFromNow(ts: number) {
   return Math.round((ts - Date.now()) / 1000);
 }
 
-function RowActions({
-  onControl,
-  controlLabel,
-  onRename,
-  onDelete,
-  onStar,
-  starred,
-  renameLabel,
-  deleteLabel,
-  starLabel,
-}: {
-  onRename: () => void;
-  onDelete: () => void;
-  onStar: () => void;
-  starred: boolean;
-  renameLabel: string;
-  deleteLabel: string;
-  starLabel: string;
-  onControl?: () => void;
-  controlLabel?: string;
-}) {
-  return (
-    <div className="flex shrink-0 items-center gap-0.5">
-      <button
-        type="button"
-        onClick={onStar}
-        aria-label={starLabel}
-        aria-pressed={starred}
-        title={starLabel}
-        className={`icon-btn ${
-          starred ? "text-star" : "sm:opacity-0 sm:transition-opacity sm:group-focus-within:opacity-100 sm:group-hover:opacity-100"
-        }`}
-      >
-        <IconStar className="size-4" fill={starred ? "currentColor" : "none"} />
-      </button>
-      <div className="flex gap-0.5 sm:opacity-0 sm:transition-opacity sm:group-focus-within:opacity-100 sm:group-hover:opacity-100">
-        {onControl && (
-          <button type="button" onClick={onControl} aria-label={controlLabel} title={controlLabel} className="icon-btn">
-            <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <rect x="3" y="4" width="18" height="12" rx="2" />
-              <path d="M10 8.5v3l2.5-1.5z" />
-              <path d="M12 16v4M8 20h8" />
-            </svg>
-          </button>
-        )}
-        <button type="button" onClick={onRename} aria-label={renameLabel} title={renameLabel} className="icon-btn">
-          <IconPencil className="size-4" />
-        </button>
-        <button type="button" onClick={onDelete} aria-label={deleteLabel} title={deleteLabel} className="icon-btn icon-btn-danger">
-          <IconTrash className="size-4" />
-        </button>
-      </div>
-    </div>
-  );
-}
-
-function StatCard({
-  icon,
-  tone,
+/** The "more" menu of a row: download, star, rename, convert, trash. */
+function RowMenu({
   label,
-  value,
-  sub,
-  progress,
+  onDownload,
+  downloadLabel,
+  onConvert,
+  convertLabel,
+  starred,
+  onStar,
+  starLabel,
+  onRename,
+  renameLabel,
+  onDelete,
+  deleteLabel,
 }: {
-  icon: ReactNode;
-  tone: string;
   label: string;
-  value: string;
-  sub?: string;
-  progress?: number;
+  onDownload?: () => void;
+  downloadLabel: string;
+  onConvert?: () => void;
+  convertLabel: string;
+  starred: boolean;
+  onStar: () => void;
+  starLabel: string;
+  onRename: () => void;
+  renameLabel: string;
+  onDelete: () => void;
+  deleteLabel: string;
 }) {
   return (
-    <div className="flex items-center gap-3 rounded-xl border bg-page p-4">
-      <span
-        className="grid size-11 shrink-0 place-items-center rounded-full"
-        style={{ color: tone, background: `color-mix(in srgb, ${tone} 14%, transparent)` }}
-      >
-        {icon}
-      </span>
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-xs text-muted">{label}</p>
-        <p className="truncate text-xl font-semibold">
-          {value}
-          {sub && <span className="ml-1 text-xs font-normal text-muted">{sub}</span>}
-        </p>
-        {progress !== undefined && (
-          <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-surface-2">
-            <div className="h-full rounded-full" style={{ width: `${Math.min(100, progress * 100)}%`, background: tone }} />
-          </div>
-        )}
-      </div>
-    </div>
+    <Menu label={label}>
+      {(close) => {
+        const run = (fn: () => void) => () => {
+          close();
+          fn();
+        };
+        return (
+          <>
+            {onDownload && (
+              <MenuItem icon={<IconDownload className="size-4" />} onClick={run(onDownload)}>
+                {downloadLabel}
+              </MenuItem>
+            )}
+            {onConvert && (
+              <MenuItem icon={<IconRestore className="size-4" />} onClick={run(onConvert)}>
+                {convertLabel}
+              </MenuItem>
+            )}
+            <MenuItem icon={<IconStar className="size-4" fill={starred ? "currentColor" : "none"} />} onClick={run(onStar)}>
+              {starLabel}
+            </MenuItem>
+            <MenuItem icon={<IconPencil className="size-4" />} onClick={run(onRename)}>
+              {renameLabel}
+            </MenuItem>
+            <MenuItem danger icon={<IconTrash className="size-4" />} onClick={run(onDelete)}>
+              {deleteLabel}
+            </MenuItem>
+          </>
+        );
+      }}
+    </Menu>
   );
 }
 
@@ -312,16 +290,19 @@ function FolderCard({
     <li
       data-drop-folder={dropTarget ? item.id : undefined}
       data-drop-name={dropTarget ? item.name : undefined}
-      className={`group flex items-center gap-2 rounded-xl border bg-page p-3 transition-colors hover:border-accent ${
+      className={`flex items-center gap-1 rounded-lg border bg-page p-2 pr-1.5 transition-colors hover:border-muted ${
         dropActive ? "border-primary bg-surface-2 ring-2 ring-primary" : ""
       }`}
     >
-      <Link href={`/folder/${item.id}`} className="flex min-w-0 flex-1 items-center gap-3">
-        <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-surface-2 text-primary">
-          <IconFolder className="size-5" />
+      <Link href={`/folder/${item.id}`} className="flex min-w-0 flex-1 items-center gap-3 rounded-md p-1">
+        <span className="grid size-9 shrink-0 place-items-center rounded-md bg-surface-2 text-fg">
+          <IconFolder className="size-[1.125rem]" />
         </span>
         <span className="min-w-0">
-          <span className="block truncate font-medium">{item.name}</span>
+          <span className="flex items-center gap-1.5">
+            <span className="truncate font-medium">{item.name}</span>
+            {item.starred && <IconStar className="size-3.5 shrink-0 text-star" fill="currentColor" aria-hidden="true" />}
+          </span>
           {subtitle && <span className="block truncate text-xs text-muted">{subtitle}</span>}
         </span>
       </Link>
@@ -330,47 +311,83 @@ function FolderCard({
   );
 }
 
+/** Column titles above the file rows; shown from 80rem, where the columns are. */
+function FileHead() {
+  const t = useT();
+  return (
+    <div aria-hidden="true" className="file-head border-b bg-surface text-xs font-semibold text-muted">
+      <span style={{ gridColumn: 1 }}>{t.dash.colName}</span>
+      <span style={{ gridColumn: 2 }}>{t.dash.colModified}</span>
+      <span style={{ gridColumn: 3 }}>{t.dash.colSize}</span>
+    </div>
+  );
+}
+
 function FileRow({
   item,
-  meta,
+  sub,
+  date,
+  size,
   location,
   locationHref,
-  size,
   onOpen,
-  actions,
+  primary,
+  menu,
   note,
 }: {
   item: FileItem;
-  meta: string;
+  /** line under the name that stays on every width: where the file is (lists across folders) */
+  sub?: string;
+  date?: string;
+  size?: string;
+  /** search results: a link to the folder that holds the file */
   location?: string;
   locationHref?: string;
-  size?: string;
   onOpen: () => void;
-  actions?: ReactNode;
-  /** line under the size and date: the state of this document's PDF */
+  /** the buttons: Present, Convert & present */
+  primary?: ReactNode;
+  menu?: ReactNode;
+  /** line under the name: the state of this document's PDF */
   note?: ReactNode;
 }) {
+  const t = useT();
   return (
-    <li className="group flex items-center gap-3 px-4 py-3 transition-colors hover:bg-surface">
-      <button type="button" onClick={onOpen} className="flex min-w-0 flex-1 items-center gap-3 text-left">
-        <FileThumb fileId={thumbId(item)} name={item.name} />
-        <span className="min-w-0">
-          <span className="block truncate font-medium">{item.name}</span>
-          <span className="block truncate text-xs text-muted">{meta}</span>
-          {note}
-        </span>
-      </button>
-      {location !== undefined && locationHref && (
-        <Link
-          href={locationHref}
-          className="hidden max-w-[12rem] shrink-0 items-center gap-1.5 truncate text-xs text-muted hover:text-fg sm:flex"
-        >
-          <IconFolder className="size-3.5 shrink-0" />
-          <span className="truncate">{location}</span>
-        </Link>
-      )}
-      {size && <span className="hidden shrink-0 text-xs text-muted sm:block">{size}</span>}
-      {actions}
+    <li className="file-row transition-colors hover:bg-surface">
+      <div className="fr-name flex items-center gap-3">
+        <button type="button" onClick={onOpen} className="flex min-w-0 flex-1 items-center gap-3 rounded-md text-left">
+          <FileThumb fileId={thumbId(item)} name={item.name} />
+          <span className="min-w-0">
+            <span className="flex items-center gap-1.5">
+              <span className="truncate font-medium">{item.name}</span>
+              {item.starred && (
+                <>
+                  <IconStar className="size-3.5 shrink-0 text-star" fill="currentColor" aria-hidden="true" />
+                  <span className="sr-only">{t.dash.starredTitle}</span>
+                </>
+              )}
+            </span>
+            {/* below 80rem the size and date sit here; above, they have columns */}
+            <span className="block truncate text-xs text-muted tabular-nums xl:hidden">
+              {[sub, size, date].filter(Boolean).join(" · ")}
+            </span>
+            {sub && <span className="hidden truncate text-xs text-muted xl:block">{sub}</span>}
+            {note}
+          </span>
+        </button>
+        {location !== undefined && locationHref && (
+          <Link
+            href={locationHref}
+            className="hidden max-w-[12rem] shrink-0 items-center gap-1.5 truncate text-xs text-muted hover:text-fg sm:flex"
+          >
+            <IconFolder className="size-3.5 shrink-0" />
+            <span className="truncate">{location}</span>
+          </Link>
+        )}
+      </div>
+      <span className="fr-date truncate text-sm text-muted tabular-nums">{date}</span>
+      <span className="fr-size text-sm text-muted tabular-nums">{size}</span>
+      {primary && <div className="fr-act">{primary}</div>}
+      {menu && <div className="fr-menu">{menu}</div>}
     </li>
   );
 }
@@ -401,9 +418,11 @@ export default function Explorer({
   // Drag-and-drop: null = not dragging; otherwise where a drop would land.
   const [drop, setDrop] = useState<{ folderId: string | null; name: string } | null>(null);
   const hereName = folder?.name ?? t.dash.myFiles;
-  const [control, setControl] = useState<{ id: string; name: string } | null>(null);
+  const [control, setControl] = useState<PdfRef | null>(null);
   /** id of the document whose PDF this tab is creating right now */
   const [converting, setConverting] = useState<string | null>(null);
+  /** the conversion is taking long: a service that was asleep is starting */
+  const [slow, setSlow] = useState(false);
   // "Paste a link": its form under the toolbar, and what the last import said.
   const [linking, setLinking] = useState(false);
   const [importing, setImporting] = useState(false);
@@ -434,11 +453,14 @@ export default function Explorer({
     }
   }, [lang]);
 
-  function metaFor(file: { size_bytes: number; created_at: string }) {
+  function dateFor(file: { created_at: string }) {
     const date = new Date(file.created_at);
-    return [formatSize(file.size_bytes), hydrated && !isNaN(date.getTime()) ? dateFormat.format(date) : ""]
-      .filter(Boolean)
-      .join(" · ");
+    return hydrated && !isNaN(date.getTime()) ? dateFormat.format(date) : "";
+  }
+
+  /** Date and size of a file in a folder or in search results. */
+  function rowProps(file: FileItem) {
+    return { date: dateFor(file), size: formatSize(file.size_bytes) };
   }
 
   const rtf = useMemo(() => {
@@ -466,12 +488,9 @@ export default function Explorer({
     return rtf.format(0, "second");
   }
 
-  // Cross-folder views: "Folder · 2 days ago" under the name, size on the right.
+  // Cross-folder views: the folder under the name, "2 days ago" and the size beside it.
   function crossProps(file: FileItem) {
-    return {
-      meta: [file.location || t.dash.allFiles, relTime(file.created_at)].filter(Boolean).join(" · "),
-      size: formatSize(file.size_bytes),
-    };
+    return { sub: file.location || t.dash.allFiles, date: relTime(file.created_at), size: formatSize(file.size_bytes) };
   }
 
   // Global search (all folders), debounced.
@@ -640,16 +659,24 @@ export default function Explorer({
     await act(() => toggleStar(kind, item.id, !item.starred));
   }
 
-  /** Makes the PDF of a document from its row; the list then reloads and shows the result. */
-  async function convert(item: FileItem) {
+  /**
+   * Makes the PDF of a document from its row. The list then reloads and shows
+   * the result; with `thenPresent` the Present dialog opens on the new PDF.
+   */
+  async function convert(item: FileItem, thenPresent = false) {
     if (converting) return;
     setConverting(item.id);
-    const failure = await requestConvert(item.id, t);
+    // A converter on a free host sleeps when idle and needs up to a minute to start.
+    const waking = setTimeout(() => setSlow(true), 6000);
+    const { pdf, error: failure } = await requestConvert(item.id, t);
+    clearTimeout(waking);
+    setSlow(false);
     setConverting(null);
     // The outcome is read from the database: refresh after a failure too, so
     // the row offers "Try again".
     router.refresh();
     if (failure) toast(() => failure);
+    else if (thenPresent && pdf) setControl(pdf);
   }
 
   /** "Show more": reads the rows after the ones on screen and appends them. The page is not left. */
@@ -666,51 +693,78 @@ export default function Explorer({
     }
   }
 
-  /** The line under a document's name: how its PDF is doing, and how to get one. */
+  /** The line under a document's name: how its PDF is doing. */
   function pdfNote(item: FileItem) {
     const state = pdfState(item);
     if (!state) return undefined;
     if (state === "ready") return <p className="mt-0.5 text-xs text-success">{t.dash.convertDone}</p>;
     if (state === "running" || converting === item.id) {
-      return (
-        <p className="mt-0.5 flex items-center gap-1.5 text-xs text-muted">
-          <IconRestore className="size-3 animate-spin" aria-hidden="true" />
-          {t.dash.converting}
+      // The button says "Converting…"; this line only explains a long wait.
+      return slow && converting === item.id ? (
+        <p role="status" className="mt-0.5 text-xs text-muted">
+          {t.dash.convertWarming}
         </p>
-      );
+      ) : undefined;
     }
     if (state === "trashed") return <p className="mt-0.5 text-xs text-muted">{t.dash.convertInTrash}</p>;
-    // Without the conversion service there is nothing to offer.
-    if (!convertEnabled) return null;
-    return (
-      <p className="mt-0.5 text-xs">
-        {state === "failed" && <span className="text-danger">{t.dash.convertFailed} </span>}
-        <button
-          type="button"
-          onClick={() => convert(item)}
-          disabled={!!converting}
-          className="font-medium text-primary underline-offset-2 hover:underline disabled:opacity-55"
-        >
-          {state === "failed" ? t.dash.retryConvert : t.dash.convertNow}
+    if (state === "failed" && convertEnabled) return <p className="mt-0.5 text-xs text-danger">{t.dash.convertFailed}</p>;
+    return undefined;
+  }
+
+  /**
+   * The buttons of a file row.
+   * - Present: opens the Present dialog (the document's PDF when it has one).
+   * - Convert & present: makes the PDF of a Word or PowerPoint document, then
+   *   opens the dialog on it. Offered only where a converter is set up.
+   */
+  function primaryFor(item: FileItem) {
+    const target = presentTarget(item);
+    const state = pdfState(item);
+    if (converting === item.id || state === "running") {
+      return (
+        <button type="button" disabled className="btn btn-secondary btn-sm">
+          <IconRestore className="size-3.5 animate-spin" aria-hidden="true" />
+          {t.dash.converting}
         </button>
-      </p>
+      );
+    }
+    const canConvert = convertEnabled === true && (state === "none" || state === "failed");
+    if (!target && !canConvert) return null;
+    return (
+      <>
+        {target && (
+          <button type="button" onClick={() => setControl(target)} className="btn btn-secondary btn-sm">
+            <IconPlay className="size-3.5" aria-hidden="true" />
+            {t.control.open}
+          </button>
+        )}
+        {canConvert && (
+          <button type="button" onClick={() => convert(item, true)} disabled={!!converting} className="btn btn-primary btn-sm">
+            <IconPlay className="size-3.5" aria-hidden="true" />
+            {state === "failed" ? t.dash.retryConvert : t.dash.convertAndPresent}
+          </button>
+        )}
+      </>
     );
   }
 
-  function actionsFor(kind: "folder" | "file", item: FolderItem | FileItem) {
-    // A document with a PDF opens the PDF: pen and highlighter work on it.
-    const target = "size_bytes" in item ? presentTarget(item) : null;
+  function menuFor(kind: "folder" | "file", item: FolderItem | FileItem) {
+    const file = "size_bytes" in item ? item : null;
+    const state = file ? pdfState(file) : null;
     return (
-      <RowActions
-        onRename={() => rename(kind, item)}
-        onDelete={() => remove(kind, item)}
-        onStar={() => star(kind, item)}
+      <RowMenu
+        label={t.dash.moreActions}
+        onDownload={file ? () => download(file) : undefined}
+        downloadLabel={t.dash.download}
+        onConvert={file && convertEnabled === true && (state === "none" || state === "failed") ? () => convert(file) : undefined}
+        convertLabel={t.dash.convertNow}
         starred={!!item.starred}
-        renameLabel={t.dash.rename}
-        deleteLabel={t.dash.delete}
+        onStar={() => star(kind, item)}
         starLabel={item.starred ? t.dash.unstar : t.dash.star}
-        controlLabel={t.control.open}
-        onControl={target ? () => setControl(target) : undefined}
+        onRename={() => rename(kind, item)}
+        renameLabel={t.dash.rename}
+        onDelete={() => remove(kind, item)}
+        deleteLabel={t.dash.delete}
       />
     );
   }
@@ -750,7 +804,7 @@ export default function Explorer({
               </Fragment>
             ))}
           </nav>
-          <h2 className="text-2xl font-semibold">{pageTitle}</h2>
+          <h1 className="page-title">{pageTitle}</h1>
           {folder?.parent_id && (
             <Link className="inline-block text-sm text-muted hover:text-fg hover:underline" href={`/folder/${folder.parent_id}`}>
               {t.dash.parentFolder}
@@ -758,177 +812,183 @@ export default function Explorer({
           )}
         </section>
       )}
-      {(variant === "recent" || variant === "starred") && <h2 className="text-2xl font-semibold">{pageTitle}</h2>}
+      {variant === "home" && (
+        <header>
+          <h1 className="page-title">{t.nav.home}</h1>
+          {stats && (
+            <p className="mt-1 text-sm text-muted tabular-nums">
+              {t.dash.statLectures}: {stats.lectures} · {t.dash.statFolders}: {stats.folders} · {t.dash.statStarred}: {stats.starred}
+            </p>
+          )}
+        </header>
+      )}
+      {(variant === "recent" || variant === "starred") && <h1 className="page-title">{pageTitle}</h1>}
+
+      {variant === "home" && !q && (
+        <section className="band">
+          <span className="band-icon hidden sm:grid">
+            <IconMonitor className="size-5" />
+          </span>
+          <div className="min-w-0 flex-1 basis-64">
+            <h2 className="font-semibold">{t.home.bandTitle}</h2>
+            <p className="mt-0.5 text-sm text-ink-muted">{t.home.bandText}</p>
+          </div>
+          {/* Device role: this browser becomes a Big Screen (/display). */}
+          <a href="/display" className="btn btn-signal">
+            {t.home.bandAction}
+          </a>
+        </section>
+      )}
 
       {showToolbar && (
-      <div className="space-y-3">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-          <div role="search" className="relative flex-1">
-            <IconSearch className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted" />
-            <input
-              type="text"
-              inputMode="search"
-              enterKeyHint="search"
-              autoComplete="off"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder={t.dash.search}
-              aria-label={t.dash.search}
-              maxLength={100}
-              className="input pl-10 pr-10"
-            />
-            {query && (
-              <button
-                type="button"
-                onClick={() => setQuery("")}
-                aria-label={t.dash.clear}
-                className="icon-btn absolute right-1.5 top-1/2 -translate-y-1/2"
-              >
-                <IconX className="size-4" />
+        <div className="space-y-3">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+            <div role="search" className="relative flex-1">
+              <IconSearch className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted" />
+              <input
+                type="text"
+                inputMode="search"
+                enterKeyHint="search"
+                autoComplete="off"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder={t.dash.search}
+                aria-label={t.dash.search}
+                maxLength={100}
+                className="input pl-10 pr-10"
+              />
+              {query && (
+                <button
+                  type="button"
+                  onClick={() => setQuery("")}
+                  aria-label={t.dash.clear}
+                  className="icon-btn absolute right-1.5 top-1/2 -translate-y-1/2"
+                >
+                  <IconX className="size-4" />
+                </button>
+              )}
+            </div>
+            <div className="flex gap-2">
+              {variant === "files" && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => {
+                    setAdding((v) => !v);
+                    setLinking(false);
+                  }}
+                  aria-expanded={adding}
+                  className="btn btn-secondary flex-1 sm:flex-none"
+                >
+                  <IconPlus className="size-4" />
+                  {t.dash.addFolder}
+                </button>
+              )}
+              <button type="button" onClick={() => fileInput.current?.click()} className="btn btn-primary flex-1 sm:flex-none">
+                <IconUpload className="size-4" />
+                {t.dash.upload}
               </button>
-            )}
+              <input
+                ref={fileInput}
+                type="file"
+                multiple
+                accept=".pdf,.docx,.pptx,.doc,.ppt,.txt"
+                className="sr-only"
+                tabIndex={-1}
+                aria-hidden="true"
+                onChange={pick}
+              />
+            </div>
           </div>
-          <div className="flex gap-2">
-            {variant === "files" && (
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => {
-                  setAdding((v) => !v);
-                  setLinking(false);
-                }}
-                aria-expanded={adding}
-                className="btn btn-secondary h-11 flex-1 sm:flex-none"
-              >
-                <IconPlus className="size-4" />
-                {t.dash.addFolder}
-              </button>
+
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-muted">
+            {convertEnabled === true && (
+              <label className="flex items-start gap-2.5">
+                <input
+                  type="checkbox"
+                  checked={convertWanted}
+                  onChange={(e) => setConvertWanted(e.target.checked)}
+                  className="mt-0.5 size-4 shrink-0 accent-primary"
+                />
+                <span>{t.dash.convertToggle}</span>
+              </label>
             )}
             <button
               type="button"
-              onClick={() => fileInput.current?.click()}
-              className="btn btn-primary h-11 flex-1 sm:flex-none"
+              onClick={toggleLink}
+              aria-expanded={linking}
+              aria-controls="paste-link"
+              className="inline-flex items-center gap-1.5 font-medium text-fg underline decoration-line underline-offset-4 hover:decoration-fg"
             >
-              <IconUpload className="size-4" />
-              {t.dash.upload}
+              <IconLink className="size-4" />
+              {t.importLink.action}
             </button>
-            <input
-              ref={fileInput}
-              type="file"
-              multiple
-              accept=".pdf,.docx,.pptx,.doc,.ppt,.txt"
-              className="sr-only"
-              tabIndex={-1}
-              aria-hidden="true"
-              onChange={pick}
-            />
           </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-muted">
-          {convertEnabled === true && (
-            <label className="flex items-start gap-2.5">
-              <input
-                type="checkbox"
-                checked={convertWanted}
-                onChange={(e) => setConvertWanted(e.target.checked)}
-                className="mt-0.5 size-4 shrink-0 accent-primary"
-              />
-              <span>{t.dash.convertToggle}</span>
-            </label>
+          {imported && !linking && (
+            <p role="status" className="text-sm text-success">
+              {t.importLink.done.replace("{name}", imported)}
+            </p>
           )}
-          <button
-            type="button"
-            onClick={toggleLink}
-            aria-expanded={linking}
-            aria-controls="paste-link"
-            className="inline-flex items-center gap-1.5 font-medium text-primary underline-offset-2 hover:underline"
-          >
-            <IconLink className="size-4" />
-            {t.importLink.action}
-          </button>
-        </div>
-        {imported && !linking && (
-          <p role="status" className="text-sm text-success">
-            {t.importLink.done.replace("{name}", imported)}
-          </p>
-        )}
-        {linking && (
-          <form
-            id="paste-link"
-            onSubmit={importLink}
-            noValidate
-            className="space-y-2"
-            onKeyDown={(e) => e.key === "Escape" && !importing && setLinking(false)}
-          >
-            <div className="flex flex-col gap-2 sm:flex-row">
+          {linking && (
+            <form
+              id="paste-link"
+              onSubmit={importLink}
+              noValidate
+              className="space-y-2"
+              onKeyDown={(e) => e.key === "Escape" && !importing && setLinking(false)}
+            >
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <input
+                  name="url"
+                  type="url"
+                  inputMode="url"
+                  autoComplete="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  autoFocus
+                  maxLength={MAX_LINK_LENGTH}
+                  placeholder={t.importLink.field}
+                  aria-label={t.importLink.field}
+                  className="input min-w-0 flex-1"
+                />
+                <div className="flex gap-2">
+                  <button disabled={importing} className="btn btn-primary flex-1 whitespace-nowrap sm:flex-none">
+                    {importing ? t.importLink.working : t.importLink.submit}
+                  </button>
+                  <button type="button" disabled={importing} onClick={() => setLinking(false)} className="btn btn-ghost flex-1 sm:flex-none">
+                    {t.dash.cancel}
+                  </button>
+                </div>
+              </div>
+              <p className="text-xs text-muted">{t.importLink.hint}</p>
+              {linkError && (
+                <p role="alert" className="text-sm text-danger">
+                  {linkError}
+                </p>
+              )}
+            </form>
+          )}
+
+          {adding && (
+            <form onSubmit={addFolder} className="flex gap-2" onKeyDown={(e) => e.key === "Escape" && setAdding(false)}>
               <input
-                name="url"
-                type="url"
-                inputMode="url"
-                autoComplete="off"
-                autoCapitalize="none"
-                spellCheck={false}
+                name="name"
+                required
                 autoFocus
-                maxLength={MAX_LINK_LENGTH}
-                placeholder={t.importLink.field}
-                aria-label={t.importLink.field}
+                maxLength={200}
+                placeholder={t.dash.newFolder}
+                aria-label={t.dash.newFolder}
                 className="input min-w-0 flex-1"
               />
-              <div className="flex gap-2">
-                <button disabled={importing} className="btn btn-primary h-11 flex-1 whitespace-nowrap sm:flex-none">
-                  {importing ? t.importLink.working : t.importLink.submit}
-                </button>
-                <button type="button" disabled={importing} onClick={() => setLinking(false)} className="btn btn-ghost h-11 flex-1 sm:flex-none">
-                  {t.dash.cancel}
-                </button>
-              </div>
-            </div>
-            <p className="text-xs text-muted">{t.importLink.hint}</p>
-            {linkError && (
-              <p role="alert" className="text-sm text-danger">
-                {linkError}
-              </p>
-            )}
-          </form>
-        )}
-
-        {adding && (
-          <form onSubmit={addFolder} className="flex gap-2" onKeyDown={(e) => e.key === "Escape" && setAdding(false)}>
-            <input
-              name="name"
-              required
-              autoFocus
-              maxLength={200}
-              placeholder={t.dash.newFolder}
-              aria-label={t.dash.newFolder}
-              className="input min-w-0 flex-1"
-            />
-            <button disabled={busy} className="btn btn-primary h-11">
-              {t.dash.create}
-            </button>
-            <button type="button" onClick={() => setAdding(false)} className="btn btn-ghost h-11">
-              {t.dash.cancel}
-            </button>
-          </form>
-        )}
-      </div>
-      )}
-
-      {variant === "home" && stats && !q && (
-        <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <StatCard icon={<IconFile className="size-5" />} tone="var(--primary)" label={t.dash.statLectures} value={String(stats.lectures)} />
-          <StatCard icon={<IconFolder className="size-5" />} tone="var(--accent)" label={t.dash.statFolders} value={String(stats.folders)} />
-          <StatCard
-            icon={<IconCloud className="size-5" />}
-            tone="var(--success)"
-            label={t.dash.statStorage}
-            value={formatSize(stats.bytes) || "0 B"}
-            sub={`/ ${formatSize(stats.quota)}`}
-            progress={stats.quota ? stats.bytes / stats.quota : 0}
-          />
-          <StatCard icon={<IconStar className="size-5" />} tone="var(--star)" label={t.dash.statStarred} value={String(stats.starred)} />
-        </section>
+              <button disabled={busy} className="btn btn-primary">
+                {t.dash.create}
+              </button>
+              <button type="button" onClick={() => setAdding(false)} className="btn btn-ghost">
+                {t.dash.cancel}
+              </button>
+            </form>
+          )}
+        </div>
       )}
 
       {error && (
@@ -947,7 +1007,7 @@ export default function Explorer({
             <>
               {results.data.folders.length > 0 && (
                 <section className="space-y-3">
-                  <h3 className="font-semibold">{t.dash.folders}</h3>
+                  <h2 className="text-sm font-semibold">{t.dash.folders}</h2>
                   <ul className="grid gap-3 sm:grid-cols-2">
                     {results.data.folders.map((item) => (
                       <FolderCard
@@ -963,19 +1023,21 @@ export default function Explorer({
               )}
               {results.data.files.length > 0 && (
                 <section className="space-y-3">
-                  <h3 className="font-semibold">{t.dash.files}</h3>
-                  <ul className="divide-y overflow-hidden rounded-xl border">
-                    {results.data.files.map((item) => (
-                      <FileRow
-                        key={item.id}
-                        item={item}
-                        meta={metaFor(item)}
-                        location={item.path || t.dash.allFiles}
-                        locationHref={item.folder_id ? `/folder/${item.folder_id}` : "/files"}
-                        onOpen={() => download(item)}
-                      />
-                    ))}
-                  </ul>
+                  <h2 className="text-sm font-semibold">{t.dash.files}</h2>
+                  <div className="list">
+                    <ul className="divide-y">
+                      {results.data.files.map((item) => (
+                        <FileRow
+                          key={item.id}
+                          item={item}
+                          {...rowProps(item)}
+                          location={item.path || t.dash.allFiles}
+                          locationHref={item.folder_id ? `/folder/${item.folder_id}` : "/files"}
+                          onOpen={() => download(item)}
+                        />
+                      ))}
+                    </ul>
+                  </div>
                 </section>
               )}
             </>
@@ -985,14 +1047,14 @@ export default function Explorer({
         <>
           {showFolders && (
             <section className="space-y-3">
-              <h3 className="font-semibold">{t.dash.folders}</h3>
+              <h2 className="text-sm font-semibold">{t.dash.folders}</h2>
               {folders.length ? (
                 <ul className="grid gap-3 sm:grid-cols-2">
                   {folders.map((item) => (
                     <FolderCard
                       key={item.id}
                       item={item}
-                      actions={actionsFor("folder", item)}
+                      actions={menuFor("folder", item)}
                       dropTarget={canUpload}
                       dropActive={drop?.folderId === item.id}
                     />
@@ -1006,26 +1068,32 @@ export default function Explorer({
 
           {!(variant === "starred" && files.length === 0) && (
             <section className="space-y-3">
-              {variant !== "recent" && <h3 className="font-semibold">{t.dash.files}</h3>}
+              {variant !== "recent" && (
+                <h2 className="text-sm font-semibold">{variant === "home" ? t.dash.recentTitle : t.dash.files}</h2>
+              )}
               {files.length ? (
-                <ul className="divide-y overflow-hidden rounded-xl border">
-                  {[...files, ...extraFiles].map((item) => (
-                    <FileRow
-                      key={item.id}
-                      item={item}
-                      {...(item.location !== undefined ? crossProps(item) : { meta: metaFor(item) })}
-                      note={pdfNote(item)}
-                      onOpen={() => download(item)}
-                      actions={actionsFor("file", item)}
-                    />
-                  ))}
-                  {loadingMore && [0, 1, 2].map((i) => <RowSkeleton key={`more-${i}`} />)}
-                </ul>
+                <div className="list has-cols">
+                  <FileHead />
+                  <ul className="divide-y">
+                    {[...files, ...extraFiles].map((item) => (
+                      <FileRow
+                        key={item.id}
+                        item={item}
+                        {...(item.location !== undefined ? crossProps(item) : rowProps(item))}
+                        note={pdfNote(item)}
+                        onOpen={() => download(item)}
+                        primary={primaryFor(item)}
+                        menu={menuFor("file", item)}
+                      />
+                    ))}
+                    {loadingMore && [0, 1, 2].map((i) => <RowSkeleton key={`more-${i}`} />)}
+                  </ul>
+                </div>
               ) : canUpload ? (
                 <button
                   type="button"
                   onClick={() => fileInput.current?.click()}
-                  className="flex w-full flex-col items-center gap-2 rounded-xl border-2 border-dashed p-8 text-center text-sm text-muted transition-colors hover:border-accent hover:text-fg"
+                  className="flex w-full flex-col items-center gap-2 rounded-lg border border-dashed p-8 text-center text-sm text-muted transition-colors hover:border-muted hover:text-fg"
                 >
                   <IconUpload className="size-6" />
                   <span className="font-medium text-fg">{emptyFiles}</span>
@@ -1049,7 +1117,7 @@ export default function Explorer({
       {drop && (
         <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-30 bg-primary/5 ring-4 ring-inset ring-primary/60">
           <div className="absolute inset-x-0 bottom-8 flex justify-center px-4">
-            <p className="flex max-w-full items-center gap-2 truncate rounded-full bg-primary px-5 py-2.5 text-sm font-medium text-primary-fg shadow-xl">
+            <p className="flex max-w-full items-center gap-2 truncate rounded-lg bg-primary px-5 py-2.5 text-sm font-medium text-primary-fg shadow-xl">
               <IconUpload className="size-4 shrink-0" />
               <span className="truncate">{t.dash.dropHint.replace("{name}", drop.name)}</span>
             </p>

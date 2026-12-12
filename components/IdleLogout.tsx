@@ -105,14 +105,14 @@ export default function IdleLogout({ minutes }: { minutes: number }) {
         role="alertdialog"
         aria-modal="true"
         aria-labelledby="idle-title"
-        className="w-full max-w-sm rounded-xl bg-white p-6 text-neutral-900 shadow-xl"
+        className="w-full max-w-sm rounded-xl border bg-page p-6 text-fg shadow-xl"
       >
-        <h2 id="idle-title" className="text-lg font-semibold">
+        <h2 id="idle-title" className="font-serif text-xl font-semibold">
           {t.idle.title}
         </h2>
-        <p className="mt-2 text-sm text-neutral-600">{t.idle.body.replace("{s}", String(left))}</p>
+        <p className="mt-2 text-sm text-muted">{t.idle.body.replace("{s}", String(left))}</p>
         <div className="mt-5 flex gap-2">
-          <button autoFocus onClick={stay} className="flex-1 rounded-lg bg-black px-4 py-2 text-white">
+          <button autoFocus onClick={stay} className="btn btn-primary flex-1">
             {t.idle.stay}
           </button>
           <button
@@ -120,7 +120,7 @@ export default function IdleLogout({ minutes }: { minutes: number }) {
               ended.current = true;
               endSession();
             }}
-            className="rounded-lg border px-4 py-2"
+            className="btn btn-secondary"
           >
             {t.idle.logout}
           </button>
