@@ -15,6 +15,7 @@ import {
 import { useWakeLock } from "@/lib/display";
 import { UPLOAD_TYPES } from "@/lib/limits";
 import { centerScroll, centerSlide, gotoPage, nearCenter, swipeStep, tileSize } from "@/lib/remote";
+import type { RemoteMsg } from "@/lib/display";
 import { useT } from "@/lib/i18n/client";
 import type { PdfDoc } from "@/components/PdfDisplay";
 import type { Pptx } from "@/lib/pptx";
@@ -115,6 +116,7 @@ export default function ControlPanel({
   const [tool, setTool] = useState<Tool>("laser");
   const [color, setColor] = useState<PenColor>(DEFAULT_PEN);
   const [ending, setEnding] = useState(false);
+  const [fsBlocked, setFsBlocked] = useState(false);
   // Renderer capabilities. Until the display answers, assume the tools every
   // renderer has always had; what it advertises replaces this.
   const [caps, setCaps] = useState<Caps>({ pointer: true, draw: true, blank: true });
@@ -152,7 +154,7 @@ export default function ControlPanel({
   const tile = tileSize(ratio);
   const step = tile.w + TILE_GAP;
 
-  const send = useCallback((payload: Msg) => {
+  const send = useCallback((payload: Msg | RemoteMsg) => {
     if (!subscribed.current) return;
     void channel.current?.send({ type: "broadcast", event: EVENT, payload });
   }, []);
@@ -174,7 +176,14 @@ export default function ControlPanel({
     const ch = rt.channel(`s:${channelKey}`, { config: { broadcast: { self: false } } });
     channel.current = ch;
     ch.on("broadcast", { event: EVENT }, ({ payload }) => {
-      const m = payload as Msg;
+      const m = payload as Msg | RemoteMsg;
+      if (m.type === "end") {
+        // Ended on the PC: leave the remote.
+        setEnding(true);
+        router.push("/");
+        return;
+      }
+      if (m.type === "fullscreen-blocked") setFsBlocked(true);
       if (m.type !== "state") return;
       lastState.current = Date.now();
       // The display is the only one that knows the slide: the remote follows
@@ -214,7 +223,7 @@ export default function ControlPanel({
       subscribed.current = false;
       void rt.removeChannel(ch);
     };
-  }, [channelKey, send]);
+  }, [channelKey, send, router]);
 
   // The indicator is only as good as the display's last answer: ask for its
   // state now and then, so a connection that died without a message is noticed
@@ -616,6 +625,22 @@ export default function ControlPanel({
         >
           {t.control.black}
         </button>
+      )}
+
+      <button
+        type="button"
+        onClick={() => {
+          setFsBlocked(false);
+          send({ type: "fullscreen" });
+        }}
+        className="btn btn-secondary"
+      >
+        {t.present.fullscreen}
+      </button>
+      {fsBlocked && (
+        <p role="status" className="text-center text-sm text-muted">
+          {t.present.fullscreenBlocked}
+        </p>
       )}
 
       <footer className="mt-auto flex items-center justify-end gap-3 pt-2 text-sm text-muted">

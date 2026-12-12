@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { switchRole } from "@/app/actions/role";
 import { getClientId, defaultDeviceName } from "@/lib/device";
-import { useFullscreen } from "@/lib/display";
+import { endSession, useFullscreen } from "@/lib/display";
 import { useT } from "@/lib/i18n/client";
 import LangSwitcher from "@/components/LangSwitcher";
 import ThemeToggle from "@/components/ThemeToggle";
@@ -42,6 +42,14 @@ export default function BigScreen({ role }: { role: "control" | "screen" | null 
   const [failed, setFailed] = useState(false);
   const sessionRef = useRef<Session | null>(null);
   const registered = useRef(false);
+
+  /** The presentation was ended on this PC: back to the waiting screen. */
+  function closed() {
+    sessionRef.current = null;
+    setSession(null);
+    setEnded(true);
+    setTimeout(() => setEnded(false), 4000);
+  }
 
   async function becomeScreen() {
     setBusy(true);
@@ -162,11 +170,20 @@ export default function BigScreen({ role }: { role: "control" | "screen" | null 
   // display remember the slide itself (lib/display.ts).
   if (session) {
     const info = { channelKey: session.channelKey, page: session.page, url: session.url, name: session.name, sessionId: session.id };
-    if (session.mime === PDF_MIME) return <PdfDisplay key={session.id} info={info} />;
-    if (session.mime === PPTX_MIME) return <PptxDisplay key={session.id} info={info} />;
+    if (session.mime === PDF_MIME) return <PdfDisplay key={session.id} info={info} onEnded={closed} />;
+    if (session.mime === PPTX_MIME) return <PptxDisplay key={session.id} info={info} onEnded={closed} />;
     return (
       <main className="grid min-h-dvh place-items-center bg-black p-6 text-center text-white">
         <p className="max-w-md text-sm text-white/80">{t.screen.unsupported}</p>
+        <button
+          type="button"
+          className="btn btn-secondary"
+          onClick={async () => {
+            if (await endSession(session.id)) closed();
+          }}
+        >
+          {t.control.end}
+        </button>
       </main>
     );
   }

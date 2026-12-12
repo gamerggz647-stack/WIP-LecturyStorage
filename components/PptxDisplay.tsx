@@ -5,7 +5,7 @@ import type { RealtimeChannel } from "@supabase/supabase-js";
 import { realtime, EVENT, type Caps, type Msg } from "@/lib/supabase/realtime";
 import { useT } from "@/lib/i18n/client";
 import { loadPptx, type Pptx } from "@/lib/pptx";
-import { toggleFullscreen, usePageSave, useWakeLock } from "@/lib/display";
+import { endSession, toggleFullscreen, usePageSave, useRemoteFullscreen, useWakeLock, type RemoteMsg } from "@/lib/display";
 import PresentBar from "@/components/PresentBar";
 import { gotoPage } from "@/lib/remote";
 import PptxSlide from "@/components/PptxSlide";
@@ -16,9 +16,10 @@ type DisplayInfo = { channelKey: string; page: number; url: string; name: string
 /** Slide remote: navigation, blank screen, fullscreen. No pointer/drawing. */
 const CAPS: Caps = { pointer: false, draw: false, blank: true, goto: true };
 
-export default function PptxDisplay({ info }: { info: DisplayInfo }) {
+export default function PptxDisplay({ info, onEnded }: { info: DisplayInfo; onEnded: () => void }) {
   const t = useT();
   useWakeLock();
+  const { asked, request } = useRemoteFullscreen();
   const [deck, setDeck] = useState<Pptx | null>(null);
   const [slide, setSlide] = useState(info.page);
   const [blank, setBlank] = useState(false);
@@ -38,6 +39,14 @@ export default function PptxDisplay({ info }: { info: DisplayInfo }) {
     const payload: Msg = { type: "state", page: s.page, pages: s.pages, ratio: s.ratio, blank: s.blank, caps: CAPS };
     void channel.current?.send({ type: "broadcast", event: EVENT, payload });
   }, []);
+
+  /** End session, pressed on this PC: the server first, then the phone is told. */
+  const endHere = async () => {
+    if (!info.sessionId || !(await endSession(info.sessionId))) return false;
+    await channel.current?.send({ type: "broadcast", event: EVENT, payload: { type: "end" } });
+    onEnded();
+    return true;
+  };
 
   // Window size
   useEffect(() => {
@@ -76,8 +85,13 @@ export default function PptxDisplay({ info }: { info: DisplayInfo }) {
     const ch = rt.channel(`s:${info.channelKey}`, { config: { broadcast: { self: false } } });
     channel.current = ch;
     ch.on("broadcast", { event: EVENT }, ({ payload }) => {
-      const m = payload as Msg;
+      const m = payload as Msg | RemoteMsg;
       switch (m.type) {
+        case "fullscreen":
+          void request().then((ok) => {
+            if (!ok) void ch.send({ type: "broadcast", event: EVENT, payload: { type: "fullscreen-blocked" } });
+          });
+          break;
         case "hello":
           sendState();
           break;
@@ -109,7 +123,7 @@ export default function PptxDisplay({ info }: { info: DisplayInfo }) {
       subscribed.current = false;
       void rt.removeChannel(ch);
     };
-  }, [info.channelKey, sendState]);
+  }, [info.channelKey, sendState, request]);
 
   // Keep the controller in sync
   useEffect(() => {
@@ -169,6 +183,7 @@ export default function PptxDisplay({ info }: { info: DisplayInfo }) {
         ) : (
           <p className="text-sm text-white/70">{t.common.loading}</p>
         )}
+        <PresentBar page={1} pages={0} onStep={step} onEnd={endHere} asked={asked} />
       </div>
     );
 
@@ -189,7 +204,7 @@ export default function PptxDisplay({ info }: { info: DisplayInfo }) {
         )}
       </div>
 
-      <PresentBar page={slide} pages={deck.slides.length} onStep={step} />
+      <PresentBar page={slide} pages={deck.slides.length} onStep={step} onEnd={endHere} asked={asked} />
     </div>
   );
 }

@@ -5,7 +5,7 @@ import type { RealtimeChannel } from "@supabase/supabase-js";
 import { realtime, EVENT, type Caps, type Msg } from "@/lib/supabase/realtime";
 import { applyInk, createInkState, drawInk, undoInk, type InkState } from "@/lib/annotate";
 import { useT } from "@/lib/i18n/client";
-import { toggleFullscreen, usePageSave, useWakeLock } from "@/lib/display";
+import { endSession, toggleFullscreen, usePageSave, useRemoteFullscreen, useWakeLock, type RemoteMsg } from "@/lib/display";
 import PresentBar from "@/components/PresentBar";
 import { gotoPage } from "@/lib/remote";
 
@@ -30,9 +30,10 @@ const CAPS: Caps = {
   goto: true,
 };
 
-export default function PdfDisplay({ info }: { info: DisplayInfo }) {
+export default function PdfDisplay({ info, onEnded }: { info: DisplayInfo; onEnded: () => void }) {
   const t = useT();
   useWakeLock();
+  const { asked, request } = useRemoteFullscreen();
   const pageCanvas = useRef<HTMLCanvasElement>(null);
   const ink = useRef<HTMLCanvasElement>(null);
   const dot = useRef<HTMLDivElement>(null);
@@ -78,6 +79,14 @@ export default function PdfDisplay({ info }: { info: DisplayInfo }) {
     };
     void channel.current?.send({ type: "broadcast", event: EVENT, payload });
   }, []);
+
+  /** End session, pressed on this PC: the server first, then the phone is told. */
+  const endHere = async () => {
+    if (!info.sessionId || !(await endSession(info.sessionId))) return false;
+    await channel.current?.send({ type: "broadcast", event: EVENT, payload: { type: "end" } });
+    onEnded();
+    return true;
+  };
 
   // Window size
   useEffect(() => {
@@ -137,8 +146,13 @@ export default function PdfDisplay({ info }: { info: DisplayInfo }) {
     const ch = rt.channel(`s:${info.channelKey}`, { config: { broadcast: { self: false } } });
     channel.current = ch;
     ch.on("broadcast", { event: EVENT }, ({ payload }) => {
-      const m = payload as Msg;
+      const m = payload as Msg | RemoteMsg;
       switch (m.type) {
+        case "fullscreen":
+          void request().then((ok) => {
+            if (!ok) void ch.send({ type: "broadcast", event: EVENT, payload: { type: "fullscreen-blocked" } });
+          });
+          break;
         case "hello":
           sendState();
           break;
@@ -188,7 +202,7 @@ export default function PdfDisplay({ info }: { info: DisplayInfo }) {
       subscribed.current = false;
       void rt.removeChannel(ch);
     };
-  }, [info.channelKey, redraw, sendState]);
+  }, [info.channelKey, redraw, sendState, request]);
 
   // Keep the controller in sync
   useEffect(() => {
@@ -327,7 +341,7 @@ export default function PdfDisplay({ info }: { info: DisplayInfo }) {
         <div className="absolute inset-0 z-20 grid place-items-center bg-black text-xl">{t.control.ended}</div>
       )}
 
-      <PresentBar page={page} pages={pages} onStep={step} />
+      <PresentBar page={page} pages={pages} onStep={step} onEnd={endHere} asked={asked} />
     </div>
   );
 }

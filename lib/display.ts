@@ -4,7 +4,7 @@
  * the slide that is showing is remembered for the next presentation, and the
  * page can go full screen (F11 or F, or the button).
  */
-import { useEffect, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 
 /**
  * Keeps the screen on while the component is mounted. Browsers release the
@@ -117,4 +117,59 @@ export function useFullscreen({ key = false }: { key?: boolean } = {}) {
   }, [key, supported]);
 
   return { supported, active, toggle: toggleFullscreen };
+}
+
+/** Messages about full screen between the phone and the Big Screen. */
+export type RemoteMsg = { type: "fullscreen" } | { type: "fullscreen-blocked" };
+
+/**
+ * Full screen asked for by the phone. Leaving always works. Entering without a
+ * click on this PC works only if the browser allows automatic full screen for
+ * this site; otherwise the next click or key press here does it (`asked`).
+ */
+export function useRemoteFullscreen() {
+  const [asked, setAsked] = useState(false);
+
+  /** False when the browser refused. */
+  const request = useCallback(async () => {
+    setAsked(false);
+    if (document.fullscreenElement) {
+      await document.exitFullscreen().catch(() => {});
+      return true;
+    }
+    if (isFullscreen()) return true; // the browser's own F11: a page cannot leave it
+    try {
+      await document.documentElement.requestFullscreen();
+      return true;
+    } catch {
+      setAsked(true);
+      return false;
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!asked) return;
+    const go = () => {
+      setAsked(false);
+      void document.documentElement.requestFullscreen?.().catch(() => {});
+    };
+    window.addEventListener("click", go, true);
+    window.addEventListener("keydown", go, true);
+    return () => {
+      window.removeEventListener("click", go, true);
+      window.removeEventListener("keydown", go, true);
+    };
+  }, [asked]);
+
+  return { asked, request };
+}
+
+/** Ends the presentation from the Big Screen. False when the server did not accept it. */
+export async function endSession(sessionId: string) {
+  const res = await fetch("/api/control/update", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ sessionId, end: true }),
+  }).catch(() => null);
+  return !!res?.ok;
 }

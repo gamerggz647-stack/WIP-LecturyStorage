@@ -87,6 +87,8 @@ const en = {
     exitFullscreen: "Exit full screen",
     fullscreenKey: "F11",
     pageOf: "{n} of {total}",
+    fullscreenBlocked: "Click or press any key on the PC to go full screen.",
+    endAgain: "Click again to end",
     controls: "Presentation controls",
   },
   dash: {
@@ -353,6 +355,8 @@ const ru: Dict = {
     exitFullscreen: "Выйти из полноэкранного режима",
     fullscreenKey: "F11",
     pageOf: "{n} из {total}",
+    fullscreenBlocked: "Нажмите мышью или любую клавишу на компьютере, чтобы открыть во весь экран.",
+    endAgain: "Нажмите ещё раз, чтобы завершить",
     controls: "Управление показом",
   },
   dash: {
@@ -617,6 +621,8 @@ const uz: Dict = {
     exitFullscreen: "To'liq ekrandan chiqish",
     fullscreenKey: "F11",
     pageOf: "{n} / {total}",
+    fullscreenBlocked: "To'liq ekran uchun kompyuterda sichqonchani yoki istalgan tugmani bosing.",
+    endAgain: "Tugatish uchun yana bosing",
     controls: "Taqdimotni boshqarish",
   },
   dash: {

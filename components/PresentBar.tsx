@@ -23,15 +23,37 @@ export default function PresentBar({
   page,
   pages,
   onStep,
+  onEnd,
+  asked,
 }: {
   page: number;
   pages: number;
   /** -1 for back, 1 for next */
   onStep: (delta: number) => void;
+  /** Ends the session; false when it did not work */
+  onEnd: () => Promise<boolean>;
+  /** The phone asked for full screen and the browser wants a click here */
+  asked: boolean;
 }) {
   const t = useT();
   const { supported, active, toggle } = useFullscreen();
   const [awake, setAwake] = useState(true);
+  // Two clicks, not window.confirm(): a browser dialog would drop full screen.
+  const [confirming, setConfirming] = useState(false);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    if (!confirming) return;
+    const id = setTimeout(() => setConfirming(false), 3000);
+    return () => clearTimeout(id);
+  }, [confirming]);
+
+  async function endClick() {
+    setFailed(false);
+    if (!confirming) return setConfirming(true);
+    setConfirming(false);
+    if (!(await onEnd())) setFailed(true);
+  }
 
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> = setTimeout(() => setAwake(false), FIRST_MS);
@@ -67,6 +89,12 @@ export default function PresentBar({
   const btn = "grid size-9 place-items-center rounded-md hover:bg-ink-line disabled:opacity-40 disabled:hover:bg-transparent";
 
   return (
+    <>
+    {(asked || failed) && (
+      <p role="alert" className="fixed inset-x-0 top-4 z-[70] mx-auto w-fit rounded-lg bg-ink px-4 py-2 text-sm text-ink-fg">
+        {failed ? t.control.failed : t.present.fullscreenBlocked}
+      </p>
+    )}
     <div
       className={`fixed inset-x-0 bottom-4 z-[70] flex justify-center px-4 transition-opacity duration-200 ${
         awake ? "opacity-100" : "pointer-events-none opacity-0"
@@ -126,7 +154,18 @@ export default function PresentBar({
             </button>
           </>
         )}
+        <span aria-hidden="true" className="mx-1 h-5 w-px bg-ink-line" />
+        <button
+          type="button"
+          tabIndex={-1}
+          onMouseDown={keep}
+          onClick={endClick}
+          className="h-9 rounded-md px-2.5 text-sm hover:bg-ink-line"
+        >
+          {confirming ? t.present.endAgain : t.control.end}
+        </button>
       </div>
     </div>
+    </>
   );
 }
