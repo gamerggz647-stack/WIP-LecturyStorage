@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 /* ------------------------------------------------------------------
-   Folium — theme tokens.
+   follium — theme tokens.
 
    One block per theme, selected by <html data-theme="…">. The script in
    <head> (lib/themes.ts) always sets the attribute before the first paint,

@@ -17,8 +17,8 @@ export async function GET() {
   const icon = { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png" };
   const manifest: MetadataRoute.Manifest = {
     id: "/",
-    name: "Folium",
-    short_name: "Folium",
+    name: "follium",
+    short_name: "follium",
     description: t.pwa.description,
     lang,
     dir: "ltr",

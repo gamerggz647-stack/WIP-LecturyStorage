@@ -25,7 +25,7 @@ const serif = IBM_Plex_Serif({
 });
 
 export const metadata: Metadata = {
-  title: { default: "Folium", template: "%s · Folium" },
+  title: { default: "follium", template: "%s · follium" },
   description: "Keep your lectures in one place and present them from your phone.",
   // What a browser needs to install the app (app/manifest.webmanifest/route.ts, public/icons).
   manifest: "/manifest.webmanifest",
@@ -33,7 +33,7 @@ export const metadata: Metadata = {
     icon: [{ url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" }],
     apple: [{ url: "/icons/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
   },
-  appleWebApp: { capable: true, statusBarStyle: "default", title: "Folium" },
+  appleWebApp: { capable: true, statusBarStyle: "default", title: "follium" },
 };
 
 // The browser's offer to install the app can come before the page's code has

@@ -1,14 +1,14 @@
 /**
- * The Folium mark and wordmark.
+ * The follium mark and wordmark.
  *
- * The mark below is a placeholder (a leaf, since "folium" is Latin for leaf and
+ * The mark below is a placeholder (a leaf, since "follium" is Latin for leaf and
  * for page). To use the real logo, replace the <svg> in LogoMark — or render an
  * <img src="/brand/logo.svg" …> there. Every place in the app takes it from
  * this file. The mark's colours come from the active theme, so it follows
  * all five of them.
  */
 
-export const APP_NAME = "Folium";
+export const APP_NAME = "follium";
 
 export function LogoMark({ className = "size-7" }: { className?: string }) {
   return (

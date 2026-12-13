@@ -84,12 +84,12 @@ async function LoginContent({ searchParams }: { searchParams: SP }) {
       </aside>
 
       <section className="flex items-center justify-center p-6">
-        <div className="fixed right-4 top-4 flex items-center gap-2">
+        <div className="fixed right-4 top-4 z-[100] flex items-center gap-2">
           <LangSwitcher />
           <ThemeToggle />
         </div>
 
-        <div className="w-full max-w-sm">
+        <div className="relative z-0 w-full max-w-sm">
           <div className="mb-8 flex items-center gap-2.5 lg:hidden">
             <LogoMark className="size-8" />
             <Wordmark className="text-xl" />

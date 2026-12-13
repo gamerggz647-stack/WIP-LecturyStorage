@@ -88,7 +88,7 @@ export default function ThemeToggle({
         <div
           role="menu"
           aria-label={t.common.theme}
-          className={`absolute z-50 w-48 rounded-lg border bg-page p-1 shadow-xl ${
+          className={`absolute z-[110] w-48 rounded-lg border bg-page p-1 shadow-xl ${
             direction === "up" ? "bottom-full mb-2" : "top-full mt-2"
           } ${align === "end" ? "right-0" : "left-0"}`}
         >

@@ -10,7 +10,7 @@ export function isLang(v: unknown): v is Lang {
 const en = {
   common: { language: "Language", loading: "Loading…", theme: "Switch theme", network: "Could not reach the server. Please try again." },
   login: {
-    title: "Folium",
+    title: "follium",
     tagline: "Your lectures, ready to present.",
     taglineSub: "Upload once. Open it on the classroom screen and run it from your phone.",
     subtitle: "Sign in to access your lecture materials.",
@@ -278,7 +278,7 @@ export type Dict = typeof en;
 const ru: Dict = {
   common: { language: "Язык", loading: "Загрузка…", theme: "Сменить тему", network: "Не удалось связаться с сервером. Попробуйте ещё раз." },
   login: {
-    title: "Folium",
+    title: "follium",
     tagline: "Ваши лекции — готовы к показу.",
     taglineSub: "Загрузите один раз. Откройте на экране в аудитории и управляйте с телефона.",
     subtitle: "Войдите, чтобы получить доступ к своим лекционным материалам.",
@@ -544,7 +544,7 @@ const ru: Dict = {
 const uz: Dict = {
   common: { language: "Til", loading: "Yuklanmoqda…", theme: "Mavzuni almashtirish", network: "Serverga ulanib bo'lmadi. Qayta urinib ko'ring." },
   login: {
-    title: "Folium",
+    title: "follium",
     tagline: "Ma'ruzalaringiz — taqdimotga tayyor.",
     taglineSub: "Bir marta yuklang. Auditoriya ekranida oching va telefondan boshqaring.",
     subtitle: "Ma'ruza materiallaringizga kirish uchun tizimga kiring.",
