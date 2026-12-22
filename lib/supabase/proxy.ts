@@ -55,9 +55,11 @@ export async function updateSession(request: NextRequest) {
     }
   );
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // getClaims() checks the token's signature locally (asymmetric signing keys),
+  // so most requests skip the round trip to the Auth server that getUser() makes.
+  // It still refreshes an expired session.
+  const { data: auth } = await supabase.auth.getClaims();
+  const user = auth?.claims;
 
   const path = request.nextUrl.pathname;
   const isLogin = path.startsWith("/login");

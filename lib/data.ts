@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
 import { reachableFolders } from "@/lib/folders";
 import { PAGE_SIZE, QUOTA_BYTES, TRASH_DAYS } from "@/lib/limits";
@@ -42,6 +43,9 @@ async function liveFolders(supabase: DB) {
   return { all, byId: new Map(all.map((f): [string, FolderRow] => [f.id, f])) };
 }
 
+/** One `storage_used` call per request, shared by the menu meter and the home page. */
+const storageUsed = cache(async () => (await createClient()).rpc("storage_used"));
+
 type RawFile = {
   id: string;
   name: string;
@@ -53,7 +57,15 @@ type RawFile = {
 
 export async function loadView(folderId: string | null, limit = PAGE_SIZE) {
   const supabase = await createClient();
-  const { all } = await liveFolders(supabase);
+  let q = supabase
+    .from("files")
+    .select("id,name,size_bytes,created_at,starred")
+    .is("deleted_at", null)
+    .order("name")
+    .order("id") // stable order across pages
+    .limit(limit + 1); // one extra row tells whether there is more
+  q = folderId ? q.eq("folder_id", folderId) : q.is("folder_id", null);
+  const [{ all }, { data }] = await Promise.all([liveFolders(supabase), q]);
 
   const crumbs: { id: string; name: string }[] = [];
   const folder = folderId ? all.find((f) => f.id === folderId) ?? null : null;
@@ -71,15 +83,6 @@ export async function loadView(folderId: string | null, limit = PAGE_SIZE) {
     .filter((f) => (f.parent_id ?? null) === folderId)
     .map((f) => ({ id: f.id, name: f.name, starred: f.starred }));
 
-  let q = supabase
-    .from("files")
-    .select("id,name,size_bytes,created_at,starred")
-    .is("deleted_at", null)
-    .order("name")
-    .order("id") // stable order across pages
-    .limit(limit + 1); // one extra row tells whether there is more
-  q = folderId ? q.eq("folder_id", folderId) : q.is("folder_id", null);
-  const { data } = await q;
   const rows = (data ?? []) as FileItem[];
 
   const files = await withConversion(supabase, rows.slice(0, limit));
@@ -88,8 +91,7 @@ export async function loadView(folderId: string | null, limit = PAGE_SIZE) {
 
 /** What the storage meter in the menu shows: all bytes in use (trash included, it occupies storage until purged) and the quota. */
 export async function loadStorage() {
-  const supabase = await createClient();
-  const { data } = await supabase.rpc("storage_used");
+  const { data } = await storageUsed();
   return { bytes: typeof data === "number" ? data : 0, quota: QUOTA_BYTES };
 }
 
@@ -103,7 +105,7 @@ export async function loadHome() {
     // Counts computed in the database (sql/006 `home_stats`, runs under RLS).
     supabase.rpc("home_stats"),
     // Exact total including trashed rows: they occupy storage until purged.
-    supabase.rpc("storage_used"),
+    storageUsed(),
     supabase
       .from("files")
       .select("id,name,size_bytes,created_at,starred,folder_id")
@@ -177,13 +179,15 @@ async function withConversion<T extends FileItem>(supabase: DB, files: T[]): Pro
 
 export async function loadRecent() {
   const supabase = await createClient();
-  const { byId } = await liveFolders(supabase);
-  const { data } = await supabase
-    .from("files")
-    .select("id,name,size_bytes,created_at,starred,folder_id")
-    .is("deleted_at", null)
-    .order("created_at", { ascending: false })
-    .limit(100);
+  const [{ byId }, { data }] = await Promise.all([
+    liveFolders(supabase),
+    supabase
+      .from("files")
+      .select("id,name,size_bytes,created_at,starred,folder_id")
+      .is("deleted_at", null)
+      .order("created_at", { ascending: false })
+      .limit(100),
+  ]);
   const files = await withConversion(
     supabase,
     ((data ?? []) as RawFile[])
@@ -196,19 +200,17 @@ export async function loadRecent() {
 
 export async function loadStarred(limit = PAGE_SIZE) {
   const supabase = await createClient();
-  const { all, byId } = await liveFolders(supabase);
-  // Read the whole starred set before paging: files inside a trashed folder
-  // are hidden by reachableFolders(), and dropping them after slicing would
-  // return a short page and a wrong hasMore. One response holds at most 1000
-  // rows — the same cap as "Show more" (lib/paging.ts).
-  const { data } = await supabase
-    .from("files")
-    .select("id,name,size_bytes,created_at,starred,folder_id")
-    .is("deleted_at", null)
-    .eq("starred", true)
-    .order("name")
-    .order("id") // stable order across pages
-    .limit(1000);
+  const [{ all, byId }, { data }] = await Promise.all([
+    liveFolders(supabase),
+    supabase
+      .from("files")
+      .select("id,name,size_bytes,created_at,starred,folder_id")
+      .is("deleted_at", null)
+      .eq("starred", true)
+      .order("name")
+      .order("id") // stable order across pages
+      .limit(1000),
+  ]);
   const reachable = ((data ?? []) as RawFile[]).filter((f) => !f.folder_id || byId.has(f.folder_id));
   const files = await withConversion(supabase, reachable.slice(0, limit).map((f) => withLocation(f, byId)));
   const folders: FolderItem[] = all

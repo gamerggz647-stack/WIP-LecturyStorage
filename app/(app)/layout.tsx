@@ -20,10 +20,8 @@ export default function AppLayout({ children }: { children: ReactNode }) {
 /** The signed-in user at the bottom of the menu. */
 async function Account() {
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  const email = user?.email ?? "";
+  const { data } = await supabase.auth.getClaims();
+  const email = typeof data?.claims.email === "string" ? data.claims.email : "";
   return (
     <div className="flex items-center gap-2.5">
       <span className="grid size-8 shrink-0 place-items-center rounded-md bg-surface-2 text-sm font-semibold">
