@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { admin } from "@/lib/supabase/admin";
 import { purgeFileIds, purgeFolderTrees } from "@/lib/purge";
 import { TRASH_DAYS } from "@/lib/limits";
+import { sweepGuestSessions } from "@/lib/guest-server";
 
 /**
  * Daily maintenance (vercel.json cron). Authenticates itself with
@@ -12,6 +13,9 @@ import { TRASH_DAYS } from "@/lib/limits";
  *   2. trashed folders older than TRASH_DAYS    -> whole trees purged
  *   3. storage objects with no files row (24 h+) -> removed
  *   4. expired qr_logins / rate_limits / control_sessions rows -> deleted
+ *   5. guest rooms that are over (guest_sessions)  -> their objects, then their rows;
+ *      bucket folders left without a room -> deleted
+ *      (rooms are also cleaned when a new one opens and when a screen closes its room)
  *
  * `?dry=1` only counts. The reply holds counts only: no paths, emails or secrets.
  */
@@ -61,6 +65,7 @@ export async function GET(req: Request) {
     removed: 0,
   };
   const cleanup = { qrLogins: 0, rateLimits: 0, controlSessions: 0 };
+  const guest = { found: 0, purged: 0, orphans: 0 };
 
   // ---- 1) trashed files past retention
   {
@@ -203,6 +208,20 @@ export async function GET(req: Request) {
     new Date(now - 7 * DAY_MS).toISOString(),
   );
 
+  // ---- 5) guest rooms that are over
+  if (dryRun) {
+    const { count, error } = await admin
+      .from("guest_sessions")
+      .select("id", { count: "exact", head: true })
+      .lt("expires_at", new Date().toISOString());
+    if (error) errors.push("guest.count");
+    else guest.found = count ?? 0;
+  } else if (Date.now() <= deadline + CLEANUP_RESERVE_MS) {
+    Object.assign(guest, await sweepGuestSessions(50));
+  } else {
+    hitBudget = true;
+  }
+
   return NextResponse.json({
     ok: errors.length === 0,
     dryRun,
@@ -211,6 +230,7 @@ export async function GET(req: Request) {
     trashedFolders,
     orphans,
     cleanup,
+    guest,
     errors,
     hitBudget,
     elapsedMs: Date.now() - started,

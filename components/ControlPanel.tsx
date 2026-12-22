@@ -94,19 +94,50 @@ function PdfThumb({ doc, n, w, h }: { doc: PdfDoc; n: number; w: number; h: numb
   return <canvas ref={canvas} aria-hidden="true" className="absolute inset-0 size-full" />;
 }
 
+/**
+ * Where the remote reports to when it is not a signed-in user's: guest mode
+ * (components/GuestPhone) supplies its own. Every field is optional, and
+ * without `hooks` the remote works exactly as it always did.
+ */
+export type RemoteHooks = {
+  /** Remembers the slide / ends the presentation (default: POST /api/control/update). */
+  save?: (body: { page?: number; end?: boolean }) => Promise<unknown>;
+  /** The file for the slide strip (default: GET /api/control/file); null when there is none. */
+  file?: () => Promise<{ url: string; mime: string } | null>;
+  /** The presentation is over (ended here or on the PC): leave the remote (default: go to "/"). */
+  leave?: () => void;
+};
+
+async function controlFile(sessionId: string): Promise<{ url: string; mime: string } | null> {
+  const res = await fetch(`/api/control/file?session=${sessionId}`, { cache: "no-store" });
+  return res.ok ? await res.json() : null;
+}
+
 export default function ControlPanel({
   sessionId,
   channelKey,
   name,
   initialPage,
+  hooks,
 }: {
   sessionId: string;
   channelKey: string;
   name: string;
   initialPage: number;
+  hooks?: RemoteHooks;
 }) {
   const t = useT();
   const router = useRouter();
+  // The parent may build `hooks` anew on every render: read the latest through
+  // a ref, so that nothing below restarts its timers because of it.
+  const hooksRef = useRef(hooks);
+  useEffect(() => {
+    hooksRef.current = hooks;
+  });
+  const leave = useCallback(() => {
+    if (hooksRef.current?.leave) hooksRef.current.leave();
+    else router.push("/");
+  }, [router]);
   useWakeLock();
   const [page, setPage] = useState(initialPage);
   const [pages, setPages] = useState(0);
@@ -160,13 +191,15 @@ export default function ControlPanel({
   }, []);
 
   const save = useCallback(
-    (body: { page?: number; end?: boolean }) =>
-      fetch("/api/control/update", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ sessionId, ...body }),
-        keepalive: true,
-      }).catch(() => {}),
+    (body: { page?: number; end?: boolean }): Promise<unknown> =>
+      hooksRef.current?.save
+        ? hooksRef.current.save(body)
+        : fetch("/api/control/update", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ sessionId, ...body }),
+            keepalive: true,
+          }).catch(() => {}),
     [sessionId],
   );
 
@@ -180,7 +213,7 @@ export default function ControlPanel({
       if (m.type === "end") {
         // Ended on the PC: leave the remote.
         setEnding(true);
-        router.push("/");
+        leave();
         return;
       }
       if (m.type === "fullscreen-blocked") setFsBlocked(true);
@@ -223,7 +256,7 @@ export default function ControlPanel({
       subscribed.current = false;
       void rt.removeChannel(ch);
     };
-  }, [channelKey, send, router]);
+  }, [channelKey, send, leave]);
 
   // The indicator is only as good as the display's last answer: ask for its
   // state now and then, so a connection that died without a message is noticed
@@ -271,10 +304,8 @@ export default function ControlPanel({
     let loading: { destroy: () => Promise<void> } | null = null;
     (async () => {
       try {
-        const res = await fetch(`/api/control/file?session=${sessionId}`, { cache: "no-store" });
-        if (!res.ok) return;
-        const d = await res.json();
-        if (disposed || typeof d.url !== "string") return;
+        const d = hooksRef.current?.file ? await hooksRef.current.file() : await controlFile(sessionId);
+        if (disposed || !d || typeof d.url !== "string") return;
         if (d.mime === UPLOAD_TYPES.pdf.mime) {
           const lib = await import("pdfjs-dist/legacy/build/pdf.mjs");
           lib.GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/legacy/build/pdf.worker.min.mjs", import.meta.url).toString();
@@ -421,7 +452,7 @@ export default function ControlPanel({
     setEnding(true);
     send({ type: "end" });
     await save({ end: true });
-    router.push("/");
+    leave();
   }
 
   const tools: { id: Tool; label: string }[] = [

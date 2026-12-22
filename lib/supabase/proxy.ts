@@ -72,6 +72,13 @@ export async function updateSession(request: NextRequest) {
   // signed-out or timed-out screen takes the same /login redirect as any
   // other page below.
 
+  // Guest mode (/guest and /api/guest) is for people without an account. It has
+  // its own token (lib/guest-server.ts), so none of the account rules below
+  // (sign-in, session policy, device role) apply to it, signed in or not.
+  if (path === "/guest" || path.startsWith("/guest/") || path.startsWith("/api/guest/")) {
+    return response;
+  }
+
   // Signed out
   if (!user) {
     if (!isPublic) {

@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import Link from "next/link";
 import { login } from "@/app/login/actions";
 import QrLogin from "@/components/QrLogin";
 import LangSwitcher from "@/components/LangSwitcher";
@@ -128,6 +129,12 @@ async function LoginContent({ searchParams }: { searchParams: SP }) {
             <span className="h-px flex-1 bg-line" />
           </div>
           <QrLogin />
+
+          <p className="mt-8 text-center text-sm">
+            <Link href="/guest" className="font-medium underline underline-offset-4">
+              {t.guest.link}
+            </Link>
+          </p>
         </div>
       </section>
     </main>

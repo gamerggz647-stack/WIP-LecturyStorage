@@ -24,6 +24,11 @@ export const LIMITS = {
   convert: { max: 30, windowSeconds: 300 },
   /** Each import makes the server download a file from the internet. */
   import: { max: 30, windowSeconds: 300 },
+  /** Guest mode (app/api/guest). Per IP and generous: a whole class joins from one campus address. */
+  guestCreate: { max: 20, windowSeconds: 600 },
+  guestJoin: { max: 120, windowSeconds: 300 },
+  /** Per guest (keyed by the token's hash): each upload is a place in the pool and a Storage write. */
+  guestUpload: { max: 30, windowSeconds: 600 },
 } as const;
 
 /** Client IP as reported by the platform (Vercel sets x-real-ip). */

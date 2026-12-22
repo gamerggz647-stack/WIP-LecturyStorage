@@ -16,8 +16,19 @@ type Task = ReturnType<Awaited<ReturnType<Pdf["getPage"]>>["render"]>;
 /** A loaded document, as the phone remote needs it for its slide strip too. */
 export type PdfDoc = Pdf;
 
-/** `sessionId`: lets the display remember the slide itself (see lib/display.ts). */
-export type DisplayInfo = { channelKey: string; page: number; url: string; name: string; sessionId?: string };
+/**
+ * `sessionId`: lets the display remember the slide itself (see lib/display.ts).
+ * `end`: how "End session" works on this PC when there is no `sessionId` (guest
+ * mode, components/GuestScreen); it answers false when the server refused.
+ */
+export type DisplayInfo = {
+  channelKey: string;
+  page: number;
+  url: string;
+  name: string;
+  sessionId?: string;
+  end?: () => Promise<boolean>;
+};
 
 /** Everything this renderer can draw; the phone shows these tools only. */
 const CAPS: Caps = {
@@ -82,7 +93,8 @@ export default function PdfDisplay({ info, onEnded }: { info: DisplayInfo; onEnd
 
   /** End session, pressed on this PC: the server first, then the phone is told. */
   const endHere = async () => {
-    if (!info.sessionId || !(await endSession(info.sessionId))) return false;
+    const ended = info.end ? await info.end() : info.sessionId ? await endSession(info.sessionId) : false;
+    if (!ended) return false;
     await channel.current?.send({ type: "broadcast", event: EVENT, payload: { type: "end" } });
     onEnded();
     return true;
